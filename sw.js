@@ -1,6 +1,6 @@
 /* Service worker: menyimpan tampilan aplikasi supaya bisa dibuka cepat dan saat offline.
    Data belajar TIDAK disimpan di sini; permintaan ke Google selalu lewat jaringan. */
-const CACHE = 'study-tracker-v4';
+const CACHE = 'study-tracker-v7';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

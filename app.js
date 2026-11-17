@@ -45,7 +45,7 @@ const S = {
   hist: { q: '', prog: 'all', period: 'all', status: 'all', from: '', to: '' },
   trend: 'harian', dist: 30, sel: -1,
   quotes: LS.get('st.quotes', null), qoff: { zh: 0, en: 0 },
-  qmode: LS.get('st.qmode', { mode: 'tahun', target: '2027-08-29' }),
+  qmode: LS.get('st.qmode', { mode: 'mundur', target: '2027-08-29' }),
   busy: 0, m: null, form: null
 };
 
@@ -55,7 +55,7 @@ async function api(action, payload) {
   try {
     res = await fetch(S.conn.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ key: S.conn.key, action }, payload || {})) });
   } catch (e) {
-    const er = new Error('Tidak ada koneksi internet.'); er.network = true; throw er;
+    const er = new Error(navigator.onLine === false ? 'Tidak ada koneksi internet.' : 'Server Apps Script tidak menjawab. Periksa akses deployment (Anyone) dan izin skrip.'); er.network = true; throw er;
   }
   let j;
   try { j = await res.json(); } catch (e) { throw new Error('Jawaban server tidak terbaca. Periksa URL Apps Script (harus berakhiran /exec) dan akses deployment "Siapa saja".'); }
@@ -571,7 +571,7 @@ function vSetup() {
     <p>Tempel kode sambungan dari menu <b>Study Tracker › Tampilkan kode akses</b> di Google Sheets. Cukup sekali di HP ini.</p>
     <form id="setup-form" novalidate>
       <label>URL aplikasi web Apps Script<textarea id="su-url" rows="3" placeholder="https://script.google.com/macros/s/…/exec" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea></label>
-      <label>Kode akses<input id="su-key" type="password" autocomplete="off" placeholder="Terisi otomatis jika menempel kode sambungan"></label>
+      <label>Kode akses<input id="su-key" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Terisi otomatis jika menempel kode sambungan"></label>
       <p id="su-err" class="err" hidden></p>
       <button class="btn primary block" type="submit">Sambungkan</button>
     </form></div>`;
@@ -579,7 +579,8 @@ function vSetup() {
 async function doSetup(ev) {
   ev.preventDefault();
   let url = $('#su-url').value.trim(), key = $('#su-key').value.trim();
-  if (url.includes('|')) { const p = url.split('|'); url = p[0].trim(); key = key || p[1].trim(); }
+  if (url.includes('|')) { const p = url.split('|'); url = p[0].trim(); key = (p[1] || '').trim() || key; }
+  key = key.replace(/\s+/g, '');
   const err = $('#su-err');
   const fail = m => { err.textContent = m; err.hidden = false; };
   if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)) return fail('URL harus diawali https://script.google.com/ dan diakhiri /exec.');
@@ -594,7 +595,7 @@ async function doSetup(ev) {
     toast('Tersambung ke "' + S.data.sheetName + '".', 'ok');
   } catch (e) {
     S.conn = null;
-    fail(e.network ? 'Tidak bisa menghubungi server. Periksa koneksi internet dan URL.' : e.message);
+    fail(e.network ? 'Server Apps Script tidak menjawab. Biasanya karena akses deployment belum "Anyone", skrip belum diberi izin setelah kodenya diganti, atau URL-nya dari deployment lain. Tes: buka URL ini di jendela Incognito, harus muncul tulisan "Study Tracker API aktif".' : e.message);
   } finally { setBusy(false); if (S.conn) render(); }
 }
 
