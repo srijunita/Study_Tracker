@@ -292,8 +292,6 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--b
 @keyframes pop { from { opacity: 0; transform: translateY(10px) scale(.98); } }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
-@media (min-width: 600px) { .nav { max-width: 560px; margin: 0 auto; border: 1px solid var(--line); border-bottom: 0; border-radius: 22px 22px 0 0; } }
-
 /* ---------- habit ---------- */
 .count { font-size: 13px; font-weight: 600; color: var(--ink-3); margin-left: 6px; }
 .habits { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -335,3 +333,38 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--b
 .q-count { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }
 .q-count strong { font-size: 15px; font-weight: 800; letter-spacing: -.01em; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .q-count span { font-size: 12.5px; color: var(--ink-3); }
+
+/* ---------- tablet & layar lebar ---------- */
+@media (min-width: 600px) {
+  .nav { max-width: 640px; margin: 0 auto; border: 1px solid var(--line); border-bottom: 0; border-radius: 22px 22px 0 0; }
+  .view { max-width: 760px; padding-left: 24px; padding-right: 24px; }
+  .top { padding-left: max(24px, calc((100vw - 760px) / 2 + 24px)); padding-right: max(24px, calc((100vw - 760px) / 2 + 24px)); }
+  .habits { grid-template-columns: repeat(3, 1fr); }
+  .vocab { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+}
+@media (min-width: 900px) {
+  .view { max-width: 1200px; padding-left: 32px; padding-right: 32px; }
+  .top { padding-left: max(32px, calc((100vw - 1200px) / 2 + 32px)); padding-right: max(32px, calc((100vw - 1200px) / 2 + 32px)); }
+  .view.v-riwayat, .view.v-habit, .view.v-silabus { max-width: 900px; }
+
+  /* Beranda: dua kolom untuk "Lanjutkan belajar" dan "Sesi terakhir", kartu jalur berjajar tiga */
+  .home { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; align-items: start; }
+  .home > * { grid-column: 1 / -1; }
+  .home > .b-next { grid-column: 1; }
+  .home > .b-recent { grid-column: 2; }
+  .lanes { grid-template-columns: repeat(3, 1fr); }
+  .lane-num { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .habits { grid-template-columns: repeat(5, 1fr); }
+  .q-zh blockquote { font-size: 28px; }
+  .q-en { max-width: 760px; }
+
+  /* Silabus & Wawasan */
+  .v-wawasan { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; align-items: start; }
+  .v-wawasan > * { grid-column: 1 / -1; }
+  .v-wawasan > .block:nth-child(1) { grid-column: 1; }
+  .v-wawasan > .block:nth-child(2) { grid-column: 2; }
+  .paces { grid-template-columns: repeat(3, 1fr); }
+  .stats { gap: 14px; }
+  .toasts { bottom: calc(var(--nav-h) + var(--safe-b) + 28px); }
+}
+

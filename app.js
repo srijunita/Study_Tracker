@@ -258,7 +258,7 @@ function vBeranda() {
       <div class="next-txt">${badge(n.P)}<strong>${esc(n.title)}</strong>${n.sub ? `<span>${esc(n.sub)}</span>` : ''}</div>
       <button class="btn small" data-act="add" data-preset='${esc(JSON.stringify(n.preset))}' aria-label="Catat sesi ${esc(n.title)}">Catat</button></div>`).join('');
   const recent = M.logs.slice(0, 3);
-  return `
+  return `<div class="home">
     ${quoteZh()}
     <section class="stats">
       <div class="stat"><span class="stat-v">${nf(st)}<small> hari</small></span><span class="stat-l">Beruntun</span></div>
@@ -271,12 +271,12 @@ function vBeranda() {
       <p class="hint"><span class="hint-now"></span>Garis tegak menandai porsi waktu yang sudah berjalan. Kalau warna belum menyentuh garis, progres tertinggal dari jadwal.</p>
     </section>
     ${habitCard()}
-    ${nx ? `<section class="block"><h2>Lanjutkan belajar</h2><div class="card list">${nx}</div></section>` : ''}
-    <section class="block">
+    ${nx ? `<section class="block b-next"><h2>Lanjutkan belajar</h2><div class="card list">${nx}</div></section>` : ''}
+    <section class="block ${nx ? 'b-recent' : ''}">
       <div class="block-head"><h2>Sesi terakhir</h2>${M.logs.length > 3 ? '<button class="link" data-act="go" data-view="riwayat">Lihat semua</button>' : ''}</div>
       ${recent.length ? `<div class="card list">${recent.map(logItem).join('')}</div>` : empty('Belum ada sesi tercatat', 'Selesai belajar? Catat sesinya, datanya langsung masuk ke spreadsheet.', 'Catat sesi belajar')}
     </section>
-    ${quoteEn()}`;
+    ${quoteEn()}</div>`;
 }
 
 /* ---------- QUOTES ---------- */
@@ -610,6 +610,7 @@ function render() {
   $$('.nav-item').forEach(b => { const on = b.dataset.view === (S.view === 'habit' ? 'beranda' : S.view); b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
   if (!S.data) { v.innerHTML = '<div class="skeleton"><i></i><i></i><i></i><p>Memuat data dari Google Sheets…</p></div>'; return; }
   const y = window.scrollY;
+  v.className = 'view v-' + S.view;
   v.innerHTML = S.view === 'beranda' ? vBeranda() : S.view === 'riwayat' ? vRiwayat() : S.view === 'silabus' ? vSilabus() : S.view === 'habit' ? vHabit() : vWawasan();
   window.scrollTo(0, y);
   chip();
