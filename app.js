@@ -336,32 +336,41 @@ function habitCard() {
   if (!h) return '';
   const t = today(), done = h.list.filter(x => hOn(h, t, x.idx)).length;
   return `<section class="block">
-    <div class="block-head"><h2>Habit hari ini <span class="count">${done} dari ${h.list.length}</span></h2><button class="link" data-act="go" data-view="habit">Rincian</button></div>
+    <div class="block-head"><h2>Habit hari ini <span class="count">${done} dari ${h.list.length}</span></h2><button class="link" data-act="go" data-view="habit">Kalender</button></div>
     <div class="habits">${h.list.map(x => { const on = hOn(h, t, x.idx); return `<button class="habit ${on ? 'on' : ''}" data-act="habit" data-idx="${x.idx}" data-date="${t}" aria-pressed="${on}"><span class="tick">${CHECK}</span><span class="habit-name">${esc(x.name)}</span></button>`; }).join('')}</div>
   </section>`;
 }
 function vHabit() {
   const h = habits(), t = today();
   if (!h) return empty('Habit Tracker belum tersambung', 'Di spreadsheet, buka menu Study Tracker lalu Sambungkan Habit Tracker.');
-  if (!S.hday || S.hday > t) S.hday = t;
-  const days = [];
-  for (let i = 6; i >= 0; i--) { const d = addDays(t, -i); if (d >= h.from && d.slice(0, 4) === String(h.year)) days.push(d); }
-  if (!days.includes(S.hday)) S.hday = t;
-  const strip = `<div class="hdays">${days.map(d => { const n = h.list.filter(x => hOn(h, d, x.idx)).length; return `<button class="hday ${d === S.hday ? 'on' : ''}" data-act="hday" data-date="${d}" aria-pressed="${d === S.hday}"><span>${fD(d, { weekday: 'short' })}</span><strong>${pd(d).getDate()}</strong><i>${n}/${h.list.length}</i></button>`; }).join('')}</div>`;
-  const wk = monday(t);
-  const rows = h.list.map(x => {
-    const on = hOn(h, S.hday, x.idx), w = hWeek(h, x.idx), st = hStreak(h, x.idx);
-    let dots = '';
-    for (let i = 0; i < 7; i++) { const d = addDays(wk, i); dots += `<i class="${d > t ? 'future' : hOn(h, d, x.idx) ? 'on' : ''}"></i>`; }
-    return `<button class="hrow ${on ? 'on' : ''}" data-act="habit" data-idx="${x.idx}" data-date="${S.hday}" aria-pressed="${on}">
-      <span class="tick">${CHECK}</span>
-      <span class="row-txt"><strong>${esc(x.name)}</strong><span>Minggu ini ${w}${x.target ? ' dari ' + x.target : ''}${st > 1 ? ' · beruntun ' + nf(st) + ' hari' : ''}${hAuto(x.name) ? ' · otomatis mulai ' + (h.autoMinutes || 60) + ' mnt' : ''}</span></span>
-      <span class="dots" aria-hidden="true">${dots}</span></button>`;
+  // Bulan yang datanya dimuat: bulan lalu (bila tahunnya sama) dan bulan ini.
+  const cur = t.slice(0, 7), months = [];
+  if (h.from && h.from.slice(0, 7) < cur) months.push(h.from.slice(0, 7));
+  months.push(cur);
+  if (!months.includes(S.hmonth)) S.hmonth = cur;
+  const ym = S.hmonth, y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7));
+  const nDays = new Date(y, m, 0).getDate();
+  const label = s => new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' }).format(pd(s + '-01'));
+  const tabs = months.length > 1 ? `<div class="seg hmonths">${months.map(x => `<button class="${x === ym ? 'on' : ''}" data-act="hmonth" data-v="${x}" aria-pressed="${x === ym}">${label(x)}</button>`).join('')}</div>` : '';
+  const cards = h.list.map(x => {
+    let done = 0, cells = '';
+    for (let d = 1; d <= nDays; d++) {
+      const iso = ym + '-' + pad(d), on = hOn(h, iso, x.idx), fut = iso > t;
+      if (on) done++;
+      cells += `<button class="hcell${on ? ' on' : ''}${iso === t ? ' today' : ''}" ${fut ? 'disabled' : `data-act="habit" data-idx="${x.idx}" data-date="${iso}"`} aria-pressed="${on}" aria-label="${esc(x.name)}, ${d} ${label(ym)}${on ? ', selesai' : ''}">${d}</button>`;
+    }
+    const w = hWeek(h, x.idx), st = hStreak(h, x.idx);
+    const info = [ym === cur ? `Minggu ini ${w}${x.target ? ' dari ' + x.target : ''}` : '', st > 1 && ym === cur ? `beruntun ${nf(st)} hari` : '', hAuto(x.name) ? `otomatis mulai ${h.autoMinutes || 60} mnt` : ''].filter(Boolean).join(' · ');
+    return `<section class="hcard">
+      <div class="hcard-head"><h3>${esc(x.name)}</h3><span class="hcount"><strong>${done}</strong>/${nDays} hari</span></div>
+      ${info ? `<p class="hcard-info">${info}</p>` : ''}
+      <div class="hgrid">${cells}</div></section>`;
   }).join('');
-  const done = h.list.filter(x => hOn(h, S.hday, x.idx)).length;
-  return `<button class="link back" data-act="go" data-view="beranda">‹ Beranda</button>${strip}
-    <p class="hist-sum">${S.hday === t ? 'Hari ini' : fD(S.hday, { weekday: 'long', day: 'numeric', month: 'long' })}: ${done} dari ${h.list.length} habit. Titik di kanan = Senin sampai Minggu pekan ini.</p>
-    <div class="card list hlist">${rows}</div>`;
+  return `<button class="link back" data-act="go" data-view="beranda">‹ Beranda</button>
+    <div class="block-head hmonth-head"><h2>Target bulanan · ${label(ym)}</h2></div>
+    ${tabs}
+    <p class="hist-sum">Ketuk tanggal untuk mencentang atau membatalkan. Kotak bergaris = hari ini.</p>
+    <div class="hcards">${cards}</div>`;
 }
 async function toggleHabit(idx, date) {
   const h = habits(); if (!h) return;
@@ -600,7 +609,7 @@ async function doSetup(ev) {
 }
 
 /* ---------- render ---------- */
-const TITLES = { beranda: 'Beranda', riwayat: 'Riwayat', silabus: 'Silabus & target', wawasan: 'Wawasan', habit: 'Habit harian' };
+const TITLES = { beranda: 'Beranda', riwayat: 'Riwayat', silabus: 'Silabus & target', wawasan: 'Wawasan', habit: 'Habit tracker' };
 function render() {
   const v = $('#view');
   document.body.classList.toggle('no-conn', !S.conn);
@@ -923,7 +932,7 @@ document.addEventListener('click', ev => {
   else if (a === 'status') openStatus(el.dataset.kind, Number(el.dataset.row));
   else if (a === 'vocab') cycleVocab(Number(el.dataset.row));
   else if (a === 'habit') toggleHabit(Number(el.dataset.idx), el.dataset.date);
-  else if (a === 'hday') { S.hday = el.dataset.date; render(); }
+  else if (a === 'hmonth') { S.hmonth = el.dataset.v; render(); }
   else if (a === 'q-next') { const k = el.dataset.k, n = (S.quotes[k] || []).length; if (n > 1) { S.qoff[k] += 1 + Math.floor(Math.random() * (n - 1)); render(); } }
   else if (a === 'hist') { S.hist[el.dataset.k] = el.dataset.v; render(); }
   else if (a === 'dist') { S.dist = Number(el.dataset.v); render(); }
