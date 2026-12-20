@@ -1,6 +1,6 @@
 /* Service worker: menyimpan tampilan aplikasi supaya bisa dibuka cepat dan saat offline.
    Data belajar TIDAK disimpan di sini; permintaan ke Google selalu lewat jaringan. */
-const CACHE = 'study-tracker-v11';
+const CACHE = 'study-tracker-v12';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
@@ -15,8 +15,9 @@ self.addEventListener('fetch', e => {
   const isFont = /fonts\.(googleapis|gstatic)\.com$/.test(url.hostname);
   if (url.origin !== location.origin && !isFont) return;
   // Ambil versi terbaru bila online, pakai simpanan bila offline.
+  // File aplikasi selalu dicek ulang ke server (GitHub Pages menyimpan cache 10 menit), jadi pembaruan langsung terlihat.
   e.respondWith(
-    fetch(req).then(res => {
+    fetch(req, isFont ? undefined : { cache: 'no-cache' }).then(res => {
       if (res && (res.ok || res.type === 'opaque')) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
       return res;
     }).catch(() => caches.match(req).then(r => r || caches.match('index.html')))
