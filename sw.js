@@ -1,6 +1,6 @@
 /* Service worker: menyimpan tampilan aplikasi supaya bisa dibuka cepat dan saat offline.
    Data belajar TIDAK disimpan di sini; permintaan ke Google selalu lewat jaringan. */
-const CACHE = 'study-tracker-v12';
+const CACHE = 'study-tracker-v13';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
@@ -22,4 +22,12 @@ self.addEventListener('fetch', e => {
       return res;
     }).catch(() => caches.match(req).then(r => r || caches.match('index.html')))
   );
+});
+// Ketuk notifikasi timer: buka (atau fokuskan) aplikasi.
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    for (const c of list) if ('focus' in c) return c.focus();
+    return self.clients.openWindow('./');
+  }));
 });

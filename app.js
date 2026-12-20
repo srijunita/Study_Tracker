@@ -957,6 +957,147 @@ function planHover(ev) {
   $('#plan-readout').innerHTML = `<strong>${fD(d)}</strong> rencana ${Math.round(pv * 100)}%${rv != null ? `, nyata ${Math.round(rv * 100)}%` : ''}`;
 }
 
+
+/* ---------- TIMER FOKUS ---------- */
+/* Hitung mundur dari durasi di form. Disimpan sebagai jam mulai, jadi tetap benar walau aplikasi ditutup atau layar mati. */
+const RING = 2 * Math.PI * 118;
+let tTick = null, wakeLock = null;
+const tNow = () => Date.now();
+function tState() { return S.timer || (S.timer = LS.get('st.timer', null)); }
+function tSave() { LS.set('st.timer', S.timer); }
+function tElapsed(t) { return Math.max(0, ((t.pausedAt || tNow()) - t.start - t.paused) / 1000); }
+function tLeft(t) { return Math.max(0, t.total - tElapsed(t)); }
+const clock = sec => { sec = Math.ceil(sec); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), x = sec % 60; return (h ? h + ':' + pad(m) : m) + ':' + pad(x); };
+
+function readDraft() {
+  const F = S.form;
+  F.minutes = Number($('#f-min').value); F.date = $('#f-date').value; F.note = $('#f-note').value.trim();
+  F.custom = $('#f-custom').value.trim(); F.topic = $('#f-topic').value;
+  const sc = $('#f-score').value.trim();
+  const bad = { topic: !F.topic || (F.topic === 'X' && !F.custom), min: !(F.minutes >= 1 && F.minutes <= 1440), date: !F.date || F.date > today(), score: sc !== '' && !(Number(sc) >= 0 && Number(sc) <= 100) };
+  Object.keys(bad).forEach(k => $('#e-' + k).hidden = !bad[k]);
+  if (Object.values(bad).some(Boolean)) return null;
+  const sel = $('#f-topic'), label = F.topic === 'X' ? F.custom : sel.options[sel.selectedIndex].text.replace(/ ✓$/, '');
+  return { draft: { program: F.program, topic: F.topic, custom: F.custom, activity: F.activity, status: F.status, date: F.date, score: sc, note: F.note }, label, minutes: Math.round(F.minutes) };
+}
+
+async function startTimer() {
+  const r = readDraft();
+  if (!r) return;
+  S.timer = { draft: r.draft, label: r.label, program: r.draft.program, total: r.minutes * 60, start: tNow(), paused: 0, pausedAt: null, rang: false, mini: false };
+  tSave(); closeSheet();
+  try { if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission(); } catch (e) {}
+  setTimeout(showTimer, 230);
+}
+
+function timerHTML(t) {
+  const left = tLeft(t), done = left <= 0, frac = t.total ? left / t.total : 0, P = t.program.toLowerCase();
+  return `<div class="tm-top">
+      <button class="icon-btn" data-act="timer-mini" aria-label="Kecilkan timer"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></button>
+      <span class="tm-title">Timer fokus</span><span class="tm-sp"></span>
+    </div>
+    <div class="tm-what">${badge(t.program)}<strong>${esc(t.label)}</strong><span>${esc(ACT_LABEL[t.draft.activity] || t.draft.activity || '')}</span></div>
+    <div class="tm-ring${done ? ' done' : ''}${t.pausedAt ? ' paused' : ''}">
+      <svg viewBox="0 0 260 260" aria-hidden="true">
+        <circle class="tm-track" cx="130" cy="130" r="118"/>
+        <circle class="tm-arc f-${P}" id="tm-arc" cx="130" cy="130" r="118" stroke-dasharray="${RING.toFixed(1)}" stroke-dashoffset="${(RING * (1 - frac)).toFixed(1)}" transform="rotate(-90 130 130)"/>
+        <g id="tm-head">${blossom(130, 12, 11, 1)}</g>
+        <g class="tm-center-flower" transform="translate(0 0)">${done ? blossom(130, 82, 22, 1, 'big') : blossom(130, 82, 16, Math.max(0.05, 1 - frac))}</g>
+      </svg>
+      <div class="tm-center">
+        <span class="tm-time" id="tm-time" role="timer" aria-live="off">${done ? 'Selesai' : clock(left)}</span>
+        <span class="tm-sub" id="tm-sub">${done ? `${dur(t.total / 60)} fokus tercapai` : t.pausedAt ? 'dijeda' : `dari ${dur(t.total / 60)}`}</span>
+      </div>
+    </div>
+    <div class="tm-actions">
+      ${done ? `<button class="btn primary block" data-act="timer-log">Catat sesi ${dur(t.total / 60)}</button>`
+    : `<button class="btn primary block" data-act="timer-pause">${t.pausedAt ? 'Lanjutkan' : 'Jeda'}</button>
+         <button class="btn ghost block" data-act="timer-log">Selesai sekarang & catat</button>`}
+      <button class="link tm-cancel" data-act="timer-cancel">${done ? 'Tutup tanpa mencatat' : 'Batalkan timer'}</button>
+    </div>
+    <p class="tm-note">${done ? '' : 'Layar dibiarkan menyala selama timer berjalan. Kalau aplikasi ditutup, waktunya tetap dihitung.'}</p>`;
+}
+
+function showTimer() {
+  const t = tState(); if (!t) return;
+  let el = $('#timer');
+  if (!el) { el = document.createElement('section'); el.id = 'timer'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Timer fokus'); document.body.appendChild(el); }
+  let mini = $('#timer-mini');
+  if (!mini) { mini = document.createElement('button'); mini.id = 'timer-mini'; mini.dataset.act = 'timer-open'; document.body.appendChild(mini); }
+  if (t.mini) { el.hidden = true; mini.hidden = false; document.body.classList.remove('lock'); }
+  else { el.innerHTML = timerHTML(t); el.hidden = false; mini.hidden = true; document.body.classList.add('lock'); requestAnimationFrame(() => el.classList.add('in')); }
+  tickTimer(); clearInterval(tTick); tTick = setInterval(tickTimer, 500);
+  keepAwake(!t.pausedAt && tLeft(t) > 0);
+}
+
+function tickTimer() {
+  const t = tState(); if (!t) return;
+  const left = tLeft(t), frac = t.total ? left / t.total : 0;
+  if (left <= 0 && !t.rang) { t.rang = true; tSave(); ring(t); if (!t.mini) $('#timer').innerHTML = timerHTML(t); keepAwake(false); }
+  const time = $('#tm-time');
+  if (time && left > 0) {
+    time.textContent = clock(left);
+    $('#tm-arc').setAttribute('stroke-dashoffset', (RING * (1 - frac)).toFixed(1));
+    const a = (-90 + 360 * frac) * Math.PI / 180, head = $('#tm-head');
+    head.setAttribute('transform', `translate(${(130 + Math.cos(a) * 118 - 130).toFixed(1)} ${(130 + Math.sin(a) * 118 - 12).toFixed(1)})`);
+  }
+  const mini = $('#timer-mini');
+  if (mini && !mini.hidden) mini.innerHTML = `<span class="tmm-dot f-${t.program.toLowerCase()}"></span><b>${left > 0 ? clock(left) : 'Selesai'}</b><span>${esc(t.label)}</span>${t.pausedAt ? '<em>dijeda</em>' : ''}`;
+  document.title = left > 0 && !t.pausedAt ? `${clock(left)} · Belajar` : 'Study Tracker';
+}
+
+/** Bunyi lembut tiga nada + getar + notifikasi (bila diizinkan). */
+function ring(t) {
+  try { navigator.vibrate && navigator.vibrate([250, 120, 250, 120, 500]); } catch (e) {}
+  try {
+    const A = new (window.AudioContext || window.webkitAudioContext)();
+    [784, 988, 1175].forEach((f, i) => {
+      const o = A.createOscillator(), g = A.createGain(), at = A.currentTime + i * 0.28;
+      o.type = 'sine'; o.frequency.value = f; o.connect(g); g.connect(A.destination);
+      g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.25, at + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.9);
+      o.start(at); o.stop(at + 1);
+    });
+  } catch (e) {}
+  try {
+    if ('Notification' in window && Notification.permission === 'granted' && navigator.serviceWorker)
+      navigator.serviceWorker.ready.then(r => r.showNotification('Waktu fokus selesai 🌸', { body: `${dur(t.total / 60)} · ${t.label}. Buka aplikasi untuk mencatat sesinya.`, icon: 'icons/icon-192.png', tag: 'timer', vibrate: [250, 120, 250] }));
+  } catch (e) {}
+}
+
+async function keepAwake(on) {
+  try {
+    if (on && 'wakeLock' in navigator && !wakeLock && document.visibilityState === 'visible') { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => wakeLock = null); }
+    if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch (e) {}
+}
+
+function hideTimer() {
+  clearInterval(tTick); keepAwake(false); document.title = 'Study Tracker';
+  const el = $('#timer'), mini = $('#timer-mini');
+  if (el) { el.classList.remove('in'); setTimeout(() => el.remove(), 220); }
+  if (mini) mini.remove();
+  document.body.classList.remove('lock');
+}
+
+function timerAction(a) {
+  const t = tState(); if (!t) return;
+  if (a === 'timer-pause') {
+    if (t.pausedAt) { t.paused += tNow() - t.pausedAt; t.pausedAt = null; } else t.pausedAt = tNow();
+    tSave(); $('#timer').innerHTML = timerHTML(t); tickTimer(); keepAwake(!t.pausedAt);
+  } else if (a === 'timer-mini') { t.mini = true; tSave(); $('#timer').classList.remove('in'); setTimeout(showTimer, 200); }
+  else if (a === 'timer-open') { t.mini = false; tSave(); showTimer(); }
+  else if (a === 'timer-cancel') {
+    const box = $('.tm-actions');
+    box.innerHTML = `<p class="confirm">Batalkan timer? Waktu ${dur(Math.max(1, tElapsed(t) / 60))} tidak dicatat.</p><button class="btn danger block" data-act="timer-cancel-yes">Ya, batalkan</button><button class="btn ghost block" data-act="timer-open">Kembali</button>`;
+  } else if (a === 'timer-cancel-yes') { S.timer = null; LS.del('st.timer'); hideTimer(); toast('Timer dibatalkan.', ''); }
+  else if (a === 'timer-log') {
+    const minutes = Math.max(1, Math.round(Math.min(t.total, tElapsed(t)) / 60)), draft = Object.assign({}, t.draft, { minutes });
+    S.timer = null; LS.del('st.timer'); hideTimer();
+    setTimeout(() => openForm(null, null, draft), 240);
+  }
+}
+document.addEventListener('visibilitychange', () => { const t = tState(); if (t && !document.hidden) { tickTimer(); keepAwake(!t.pausedAt && tLeft(t) > 0); } });
+
 /* ---------- SETUP ---------- */
 function vSetup() {
   return `<div class="setup">
@@ -1053,7 +1194,7 @@ function topicOptions(P) {
 }
 function actList(P) { return (P === 'HSK' ? HSK_ACTS : (S.data.cfiActivities || [])).slice(); }
 
-function openForm(preset, log) {
+function openForm(preset, log, draft) {
   const last = LS.get('st.last', {});
   const F = S.form = { mode: log ? 'edit' : 'add', log: log || null, program: 'HSK', topic: '', custom: '', activity: '', minutes: 30, status: 'proses', date: today(), score: '', note: '' };
   if (log) {
@@ -1073,6 +1214,7 @@ function openForm(preset, log) {
     if (preset && okDate(preset.date) && preset.date <= today()) F.date = preset.date;
     if (last.minutes) F.minutes = last.minutes;
   }
+  if (draft) Object.assign(F, draft);
   const chips = [15, 30, 45, 60, 90, 120];
   openSheet(`
     <form id="log-form" novalidate>
@@ -1095,7 +1237,8 @@ function openForm(preset, log) {
       <p class="err" id="e-score" hidden>Skor harus antara 0 dan 100.</p>
       <label class="field">Catatan singkat<textarea id="f-note" rows="2" maxlength="500" placeholder="Apa yang dipelajari atau perlu diulang">${esc(F.note)}</textarea></label>
       <div class="sheet-actions">
-        <button class="btn primary block" type="submit" id="f-save">${log ? 'Simpan perubahan' : 'Simpan sesi'}</button>
+        <button class="btn primary block" type="submit" id="f-save">${log ? 'Simpan perubahan' : draft ? `Simpan sesi ${dur(F.minutes)}` : 'Simpan sesi'}</button>
+        ${log || draft ? '' : `<button class="btn ghost block timer-btn" type="button" data-act="timer-start"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9.5 2.5h5"/></svg>Mulai timer fokus</button>`}
         ${log ? '<button class="btn danger-ghost block" type="button" data-act="del-ask">Hapus sesi</button>' : ''}
       </div>
     </form>`);
@@ -1325,6 +1468,8 @@ document.addEventListener('click', ev => {
   else if (a === 'gridyear') { S.gridYear = el.dataset.v; render(); }
   else if (a === 'planp') { S.planP = el.dataset.v; render(); }
   else if (a === 'day') openDay(el.dataset.v);
+  else if (a === 'timer-start') startTimer();
+  else if (/^timer-/.test(a)) timerAction(a);
   else if (a === 'q-next') { const k = el.dataset.k, n = (S.quotes[k] || []).length; if (n > 1) { S.qoff[k] += 1 + Math.floor(Math.random() * (n - 1)); render(); } }
   else if (a === 'hist') { S.hist[el.dataset.k] = el.dataset.v; render(); }
   else if (a === 'dist') { S.dist = Number(el.dataset.v); render(); }
@@ -1368,5 +1513,6 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && S.
 /* ---------- mulai ---------- */
 render();
 if (S.conn) { S.lastLoad = Date.now(); refresh(true); }
+if (S.conn && tState()) showTimer();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
