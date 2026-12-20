@@ -259,6 +259,7 @@ function vBeranda() {
       <button class="btn small" data-act="add" data-preset='${esc(JSON.stringify(n.preset))}' aria-label="Catat sesi ${esc(n.title)}">Catat</button></div>`).join('');
   const recent = M.logs.slice(0, 3);
   return `<div class="home">
+    ${heroCard()}
     ${quoteZh()}
     <section class="stats">
       <div class="stat"><span class="stat-v">${nf(st)}<small> hari</small></span><span class="stat-l">Beruntun</span></div>
@@ -311,7 +312,6 @@ const QNEXT = k => `<button class="q-next" data-act="q-next" data-k="${k}" aria-
 function quoteZh() {
   const q = quoteOf('zh'); if (!q) return '';
   return `<figure class="quote q-zh">${QNEXT('zh')}
-    ${qCount()}
     <blockquote lang="zh-Hans">${esc(q[2])}</blockquote>
     ${q[3] ? `<p class="q-pinyin">${esc(q[3])}</p>` : ''}
     ${q[4] ? `<p class="q-mean">${esc(q[4])}</p>` : ''}
@@ -375,7 +375,10 @@ function vHabit() {
 async function toggleHabit(idx, date) {
   const h = habits(); if (!h) return;
   const x = h.list.find(v => v.idx === idx), arr = h.checks[date] || (h.checks[date] = []), on = !arr.includes(idx);
-  const apply = v => { const a = S.data.habits.checks[date] || (S.data.habits.checks[date] = []); const i = a.indexOf(idx); if (v && i < 0) a.push(idx); if (!v && i >= 0) a.splice(i, 1); };
+  const apply = v => {
+    const a = S.data.habits.checks[date] || (S.data.habits.checks[date] = []); const i = a.indexOf(idx); if (v && i < 0) a.push(idx); if (!v && i >= 0) a.splice(i, 1);
+    $$(`#sheet [data-act="habit"][data-idx="${idx}"][data-date="${date}"]`).forEach(b => { b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); });
+  };
   apply(on); render();
   setBusy(true);
   try { await api('setHabit', { date, name: x.name, on }); }
@@ -572,6 +575,388 @@ function vWawasan() {
       <p class="muted small-note">FMVA dan FPAP dihitung dari jam materi tersisa × ${nf(S.data.cfg.factor || 1.5, 1)} ditambah 10 jam review ujian akhir. HSK dihitung dari jumlah pelajaran yang selesai.</p></section>`;
 }
 
+/* ---------- PERJALANAN 2027: menuju 长春 Changchun ---------- */
+const JOURNEY_START = '2026-12-01';
+const MONTHS_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+const MONTH_LETTER = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+/* Tahap mekar per bulan. Changchun berarti "musim semi abadi"; prem (梅) justru mekar di musim dingin. */
+const STAGES = {
+  '2026-10': [0, 'Menyiapkan tanah', 'Rencana disusun, benih dipilih.'],
+  '2026-11': [0, 'Menyiapkan tanah', 'Rencana disusun, benih dipilih.'],
+  '2026-12': [0, 'Menyiapkan tanah', 'Rencana disusun, benih dipilih.'],
+  '2027-01': [1, 'Menanam benih', 'Rutinitas baru mulai ditanam.'],
+  '2027-02': [2, 'Tunas pertama', 'Ujian akhir FMVA di pertengahan bulan.'],
+  '2027-03': [3, 'Daun muda', 'Kebiasaan mulai berakar.'],
+  '2027-04': [4, 'Batang menguat', 'HSK 3 mulai masuk.'],
+  '2027-05': [5, 'Kuncup', 'Ujian akhir FPAP di pertengahan bulan.'],
+  '2027-06': [6, 'Kuncup merekah', 'Fokus penuh ke HSK 3.'],
+  '2027-07': [7, 'Mekar', 'Ujian HSK 3.'],
+  '2027-08': [8, 'Terbang ke 长春', 'Berangkat ke Changchun.'],
+  '2027-09': [9, 'Musim semi abadi', 'Minggu-minggu pertama di Changchun.'],
+  '2027-10': [9, 'Berakar di negeri baru', 'Bahasa dipakai setiap hari.'],
+  '2027-11': [9, 'Tumbuh di Changchun', 'Rutinitas baru di kota baru.'],
+  '2027-12': [10, 'Prem di musim dingin', 'Mekar justru saat paling dingin.']
+};
+const stageOf = ym => STAGES[ym] || (ym < '2026-10' ? STAGES['2026-10'] : STAGES['2027-12']);
+const monthName = ym => MONTHS_ID[Number(ym.slice(5, 7)) - 1];
+const ymAdd = (ym, n) => { const d = new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1 + n, 1); return d.getFullYear() + '-' + pad(d.getMonth() + 1); };
+const monthEnd = ym => ym + '-' + pad(new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0).getDate());
+const okDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
+function goalDate() { const t = S.qmode && S.qmode.target; return okDate(t) ? t : '2027-08-29'; }
+
+/* ---------- gambar bunga (SVG) ---------- */
+/** Satu bunga prem lima kelopak. open: 0 = kuncup, 1 = mekar penuh. */
+function blossom(x, y, r, open = 1, cls = '') {
+  if (open <= 0.05) return `<ellipse class="bud ${cls}" cx="${x}" cy="${y}" rx="${r * 0.42}" ry="${r * 0.55}"/>`;
+  let p = '';
+  for (let i = 0; i < 5; i++) {
+    const a = (-90 + i * 72) * Math.PI / 180, d = r * 0.52 * open;
+    p += `<circle class="petal" cx="${(x + Math.cos(a) * d).toFixed(1)}" cy="${(y + Math.sin(a) * d).toFixed(1)}" r="${(r * 0.5).toFixed(1)}"/>`;
+  }
+  return `<g class="bloom ${cls}">${p}<circle class="heart" cx="${x}" cy="${y}" r="${(r * 0.24).toFixed(1)}"/></g>`;
+}
+function leaf(x, y, len, ang) {
+  const a = ang * Math.PI / 180, ex = x + Math.cos(a) * len, ey = y + Math.sin(a) * len;
+  const nx = -Math.sin(a) * len * 0.32, ny = Math.cos(a) * len * 0.32, mx = (x + ex) / 2, my = (y + ey) / 2;
+  return `<path class="leaf" d="M${x},${y} Q${(mx + nx).toFixed(1)},${(my + ny).toFixed(1)} ${ex.toFixed(1)},${ey.toFixed(1)} Q${(mx - nx).toFixed(1)},${(my - ny).toFixed(1)} ${x},${y}Z"/>`;
+}
+/** Ilustrasi tahap 0–10: tanah → benih → tunas → daun → kuncup → mekar → dahan penuh → prem di salju. */
+function plantSVG(stage, label) {
+  const W = 120, H = 72, g = 62, cx = 60;
+  let s = `<path class="soil" d="M14,${g} Q60,${g - 7} 106,${g}"/>`;
+  const stem = h => `<path class="stem" d="M${cx},${g - 2} C${cx - 3},${g - h * 0.4} ${cx + 4},${g - h * 0.7} ${cx},${g - h}"/>`;
+  if (stage === 0) s += `<ellipse class="seed" cx="${cx}" cy="${g - 3}" rx="5" ry="3.4"/><path class="soil-dots" d="M40,${g + 4}h.01M52,${g + 6}h.01M70,${g + 5}h.01M82,${g + 4}h.01"/>`;
+  else if (stage === 1) s += `<ellipse class="seed" cx="${cx}" cy="${g - 2}" rx="5" ry="3.2"/>` + stem(10) + leaf(cx, g - 10, 7, -150);
+  else if (stage === 2) s += stem(20) + leaf(cx, g - 18, 10, -150) + leaf(cx, g - 16, 10, -30);
+  else if (stage === 3) s += stem(30) + leaf(cx, g - 14, 11, -155) + leaf(cx, g - 22, 12, -25) + leaf(cx, g - 29, 9, -140);
+  else if (stage === 4) s += stem(38) + leaf(cx, g - 14, 12, -155) + leaf(cx, g - 24, 12, -25) + blossom(cx, g - 41, 8, 0);
+  else if (stage === 5) s += stem(40) + leaf(cx, g - 14, 12, -155) + leaf(cx, g - 26, 12, -25) + blossom(cx, g - 44, 10, 0.05) + `<ellipse class="bud" cx="${cx}" cy="${g - 44}" rx="5" ry="7"/>`;
+  else if (stage === 6) s += stem(40) + leaf(cx, g - 14, 12, -155) + leaf(cx, g - 26, 12, -25) + blossom(cx, g - 44, 11, 0.55);
+  else if (stage === 7) s += stem(42) + leaf(cx, g - 14, 12, -155) + leaf(cx, g - 26, 12, -25) + blossom(cx, g - 46, 13, 1);
+  else if (stage === 8) s += stem(42) + leaf(cx, g - 14, 12, -155) + blossom(cx, g - 46, 13, 1)
+    + `<ellipse class="fly" cx="88" cy="18" rx="3.4" ry="2" transform="rotate(-30 88 18)"/><ellipse class="fly" cx="100" cy="30" rx="3" ry="1.8" transform="rotate(20 100 30)"/><ellipse class="fly" cx="80" cy="34" rx="2.6" ry="1.6"/>`
+    + `<path class="flight" d="M74,40 Q92,30 108,12"/>`;
+  else {
+    s += `<path class="branch" d="M18,${g - 4} C40,${g - 18} 62,${g - 26} 100,${g - 50}"/><path class="branch thin" d="M58,${g - 25} C64,${g - 38} 70,${g - 44} 74,${g - 52}"/>`
+      + blossom(100, g - 50, 10) + blossom(74, g - 52, 8) + blossom(44, g - 20, 8) + blossom(84, g - 40, 6, 0.6) + blossom(28, g - 10, 5, 0);
+    if (stage >= 10) s += '<path class="snow" d="M24,14h.01M46,8h.01M66,18h.01M92,10h.01M108,22h.01M36,30h.01M56,34h.01"/>';
+  }
+  return `<svg class="plant" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label || '')}">${s}</svg>`;
+}
+
+/* ---------- rencana vs nyata ---------- */
+/** Butir progres per program, masing-masing dengan tanggal rencana selesai dan tanggal selesai nyata. */
+function planItems(P) {
+  const M = model(), d = S.data, cfg = d.cfg, out = [];
+  if (P === 'HSK') {
+    const wk = {}; d.mandarin.weeks.forEach(w => { if (w.start) wk[w.week] = w.start; });
+    const fb = okDate(d.mandarin.target) ? d.mandarin.target : ''; // tanpa minggu rencana: dianggap selesai paling lambat di tanggal target
+    M.lessons.filter(l => /^HSK/i.test(l.book)).forEach(l => out.push({
+      name: `${l.book} · ${l.lesson}`, plan: wk[l.week] ? addDays(wk[l.week], 6) : (l.status === 'Selesai' ? (l.done || d.mandarin.start || '2000-01-01') : fb), done: l.status === 'Selesai' ? (l.done || d.mandarin.start || '2000-01-01') : '',
+      status: l.status, kind: 'lesson', row: l.row
+    }));
+    return out;
+  }
+  const k = P === 'FMVA' ? 'rF' : 'rP', hpw = cfg.hoursPerWeek || 5, f = cfg.factor || 1.5, tgt = (P === 'FMVA' ? cfg.fmvaTarget : cfg.fpapTarget) || cfg.deadline;
+  const isDone = c => c.status === 'Done';
+  const doneAt = c => c.done || cfg.planStart || '2000-01-01';
+  // Tanpa "Plan start": yang sudah selesai direncanakan sama dengan tanggal selesainya, sisanya paling lambat di tanggal target.
+  const finish = c => c.planStart ? addDays(c.planStart, Math.max(6, Math.ceil(c.hours * f / hpw * 7) - 1)) : isDone(c) ? doneAt(c) : (okDate(tgt) ? tgt : '');
+  const elec = M.courses.filter(c => c[k] === 'Elective').sort((a, b) => (isDone(b) - isDone(a)) || ((a.planStart || '9') < (b.planStart || '9') ? -1 : 1)).slice(0, 3);
+  M.courses.filter(c => c[k] === 'Core').concat(elec).forEach(c => out.push({ name: c.name, plan: finish(c), done: isDone(c) ? doneAt(c) : '', status: c.status, kind: 'course', row: c.row }));
+  M.courses.filter(c => c[k] === 'Exam').forEach(c => out.push({ name: c.name, plan: tgt || '', done: isDone(c) ? doneAt(c) : '', status: c.status, kind: 'course', row: c.row }));
+  return out;
+}
+function pctBy(items, date, key) { return items.length ? items.filter(x => x[key] && x[key] <= date).length / items.length : 0; }
+function planAll() {
+  const M = model();
+  if (!M.plan) { M.plan = {}; PROGS.forEach(p => M.plan[p] = planItems(p)); }
+  return M.plan;
+}
+const avgPct = (date, key) => { const P = planAll(); return PROGS.reduce((s, p) => s + pctBy(P[p], date, key), 0) / PROGS.length; };
+
+function milestones() {
+  const d = S.data, c = d.cfg, out = [];
+  if (okDate(c.fmvaTarget)) out.push({ date: c.fmvaTarget, label: 'Ujian akhir FMVA', short: 'FMVA', p: 'fmva' });
+  if (okDate(c.fpapTarget)) out.push({ date: c.fpapTarget, label: 'Ujian akhir FPAP', short: 'FPAP', p: 'fpap' });
+  if (okDate(d.mandarin.target)) out.push({ date: d.mandarin.target, label: 'HSK 3 selesai', short: 'HSK 3', p: 'hsk' });
+  out.push({ date: goalDate(), label: 'Berangkat ke Changchun', short: '长春', p: 'go' });
+  return out.sort((a, b) => a.date < b.date ? -1 : 1);
+}
+const milesOn = date => milestones().filter(m => m.date === date);
+
+/* ---------- hero di Beranda ---------- */
+function bez(t) { // dahan: kurva kubik dari kiri bawah ke bunga di kanan atas
+  const P = [[8, 182], [150, 184], [246, 146], [312, 60]], u = 1 - t;
+  return [0, 1].map(i => u * u * u * P[0][i] + 3 * u * u * t * P[1][i] + 3 * u * t * t * P[2][i] + t * t * t * P[3][i]);
+}
+function heroSVG(animate) {
+  const t0 = JOURNEY_START, t1 = goalDate(), span = Math.max(1, diff(t1, t0)), td = today();
+  const frac = s => clamp(diff(s, t0) / span);
+  let s = '<path class="branch-main" d="M8,182 C150,184 246,146 312,60"/>';
+  // pollen
+  [[40, 40], [92, 22], [150, 56], [210, 18], [70, 104], [262, 32], [180, 100], [120, 130], [30, 140]].forEach(([x, y], i) => s += `<circle class="pollen" cx="${x}" cy="${y}" r="${i % 3 ? 1.2 : 1.8}"/>`);
+  // ranting & bunga tiap awal bulan
+  let ym = t0.slice(0, 7), i = 0;
+  while (ym + '-01' <= t1) {
+    const f = frac(ym + '-01'), [x, y] = bez(f), [x2, y2] = bez(Math.min(1, f + 0.01));
+    const ang = Math.atan2(y2 - y, x2 - x), nx = Math.sin(ang), ny = -Math.cos(ang), side = i % 2 ? 1 : -1;
+    const tx = x + nx * 16 * side, ty = y + ny * 16 * side, passed = ym + '-01' <= td;
+    s += `<path class="twig" d="M${x.toFixed(1)},${y.toFixed(1)} L${tx.toFixed(1)},${ty.toFixed(1)}"/>`
+      + blossom(+tx.toFixed(1), +ty.toFixed(1), passed ? 7 : 5.5, passed ? 1 : 0, `pop d${i}`)
+      + `<text class="mletter" x="${(x - nx * 11 * side).toFixed(1)}" y="${(y - ny * 11 * side + 3).toFixed(1)}" text-anchor="middle">${MONTH_LETTER[Number(ym.slice(5)) - 1]}</text>`;
+    ym = ymAdd(ym, 1); i++;
+  }
+  // tonggak ujian
+  milestones().filter(m => m.p !== 'go').forEach(m => {
+    const [x, y] = bez(frac(m.date));
+    s += `<rect class="mile m-${m.p}" x="${(x - 4).toFixed(1)}" y="${(y - 4).toFixed(1)}" width="8" height="8" rx="1.5" transform="rotate(45 ${x.toFixed(1)} ${y.toFixed(1)})"><title>${esc(m.label)} · ${fD(m.date)}</title></rect>`;
+  });
+  // bunga tujuan + kelopak yang terbang
+  s += `<g class="goal-flower">${blossom(322, 48, 26, 1, 'big')}</g>`
+    + '<g class="drift"><ellipse class="fly d1" cx="300" cy="64" rx="4" ry="2.4"/><ellipse class="fly d2" cx="306" cy="70" rx="3.4" ry="2"/><ellipse class="fly d3" cx="296" cy="58" rx="3" ry="1.8"/></g>'
+    + `<text class="goal-cn" x="322" y="96" text-anchor="middle">长春</text>`;
+  // posisi hari ini
+  const ft = frac(td), [hx, hy] = bez(ft);
+  s += `<circle class="now-ring" cx="${hx.toFixed(1)}" cy="${hy.toFixed(1)}" r="9"/><circle class="now-dot" cx="${hx.toFixed(1)}" cy="${hy.toFixed(1)}" r="4.5"/>`
+    + `<text class="now-lbl" x="${(hx - 6).toFixed(1)}" y="${(hy - 15).toFixed(1)}" text-anchor="end">hari ini</text>`;
+  return `<svg class="hero-art${animate ? ' grow' : ''}" viewBox="0 0 352 196" role="img" aria-label="Dahan bunga perjalanan dari Desember 2026 sampai Changchun, ${Math.round(ft * 100)} persen waktu sudah berjalan">${s}</svg>`;
+}
+function heroCard() {
+  if (!S.data) return '';
+  const M = model(), td = today(), g = goalDate(), left = diff(g, td);
+  const ready = PROGS.reduce((s, p) => s + M.prog[p].pct, 0) / PROGS.length;
+  const animate = !S.heroDone; S.heroDone = true;
+  const miles = milestones().map(m => {
+    const n = diff(m.date, td);
+    return `<li class="mchip mc-${m.p}${n < 0 ? ' past' : ''}"><i aria-hidden="true"></i><span><b>${esc(m.label)}</b><small>${fD(m.date, { day: 'numeric', month: 'short' })} · ${n > 0 ? nf(n) + ' hari lagi' : n === 0 ? 'hari ini' : 'lewat'}</small></span></li>`;
+  }).join('');
+  const ticks = Array.from({ length: 9 }, (_, i) => `<i style="left:${(i + 1) * 10}%"></i>`).join('');
+  return `<section class="hero" data-act="go" data-view="y27" aria-label="Perjalanan 2027">
+    <div class="hero-txt">
+      <p class="hero-kicker">Satu tujuan untuk 2027</p>
+      <div class="hero-year"><span class="yr">2027</span><span class="hero-t"><b>${left >= 0 ? 'H-' + nf(left) : 'H+' + nf(-left)}</b>${left >= 0 ? 'hari ke Changchun' : 'hari di Changchun'}</span></div>
+      <p class="hero-goal"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">${blossom(10, 10, 9)}</svg>Berangkat ke 长春 Changchun, ${fD(g, { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+      <p class="hero-sub">Kesiapan HSK, FMVA, FPAP <b>${Math.round(ready * 100)}%</b></p>
+      <div class="hero-bar" role="img" aria-label="Kesiapan ${Math.round(ready * 100)} persen"><div style="width:${Math.max(1.5, ready * 100).toFixed(1)}%"></div>${ticks}</div>
+    </div>
+    ${heroSVG(animate)}
+    <ul class="mchips">${miles}</ul>
+  </section>`;
+}
+
+/* ---------- tampilan 2027: Tahun · Bulan · Wawasan ---------- */
+function v2027() {
+  const tab = S.ytab || 'tahun';
+  const seg = `<div class="seg ytabs" role="tablist">${[['tahun', 'Tahun'], ['bulan', 'Bulan'], ['wawasan', 'Wawasan']].map(([k, l]) => `<button role="tab" class="${tab === k ? 'on' : ''}" aria-selected="${tab === k}" data-act="ytab" data-v="${k}">${l}</button>`).join('')}</div>`;
+  if (!S.data) return seg;
+  if (tab === 'bulan') return seg + vBulan();
+  if (tab === 'wawasan') return seg + planChartBlock() + `<div class="v-wawasan">${vWawasan()}</div>`;
+  return seg + vTahun();
+}
+
+const heatLvl = m => m <= 0 ? 0 : m < 30 ? 1 : m < 60 ? 2 : m < 120 ? 3 : 4;
+function dayMins() {
+  const M = model();
+  if (!M.byDay) { M.byDay = {}; M.logs.forEach(l => M.byDay[l.date] = (M.byDay[l.date] || 0) + l.minutes); }
+  return M.byDay;
+}
+function monthStats(ym) {
+  const by = dayMins(), end = monthEnd(ym); let mins = 0, days = 0;
+  for (let d = ym + '-01'; d <= end; d = addDays(d, 1)) if (by[d]) { mins += by[d]; days++; }
+  return { mins, days };
+}
+function plannedIn(ym) {
+  const P = planAll(), seen = new Set(), out = [];
+  PROGS.forEach(p => P[p].forEach(x => { if (x.plan && x.plan.slice(0, 7) === ym && !seen.has(x.name)) { seen.add(x.name); out.push(Object.assign({ p }, x)); } }));
+  return out.sort((a, b) => a.plan < b.plan ? -1 : 1);
+}
+
+function vTahun() {
+  const td = today(), cur = td.slice(0, 7);
+  const cards = Array.from({ length: 12 }, (_, i) => {
+    const ym = '2027-' + pad(i + 1), [st, name] = stageOf(ym), end = monthEnd(ym);
+    const plan = avgPct(end, 'plan'), started = ym <= cur, ms = milestones().filter(m => m.date.slice(0, 7) === ym);
+    const items = plannedIn(ym), les = items.filter(x => x.kind === 'lesson').length, crs = items.filter(x => x.kind === 'course').length;
+    const what = [les ? `${les} pelajaran HSK` : '', crs ? `${crs} kursus CFI` : ''].filter(Boolean).join(' · ') || (ym > goalDate().slice(0, 7) ? 'Hidup di Changchun' : 'Pengulangan & latihan');
+    const ms_ = monthStats(ym);
+    return `<button class="ymonth${ym === cur ? ' cur' : ''}${ym < cur ? ' past' : ''}" data-act="ymonth" data-v="${ym}" aria-label="${monthName(ym)} 2027: ${esc(name)}">
+      <span class="ym-head"><b>${monthName(ym).slice(0, 3)}</b>${ym === cur ? '<em>sedang mekar</em>' : ms.length ? `<em class="mc-${ms[0].p}">${esc(ms[0].short)}</em>` : ''}</span>
+      ${plantSVG(st, name)}
+      <span class="ym-stage">${esc(name)}</span>
+      <span class="ym-num">${ym > goalDate().slice(0, 7) ? '长春' : Math.round(plan * 100) + '%'}</span>
+      <span class="ym-sub">${ym > goalDate().slice(0, 7) ? 'Tujuan tercapai' : 'target kesiapan akhir bulan'}</span>
+      <span class="ym-what">${started && ms_.mins ? `${hrs(ms_.mins)} tercatat` : esc(what)}</span>
+    </button>`;
+  }).join('');
+
+  // kisi 365 hari
+  const yr = S.gridYear || (td < '2027-01-01' ? '2027' : td.slice(0, 4)), by = dayMins();
+  let rows = '', tot = 0, active = 0;
+  for (let m = 1; m <= 12; m++) {
+    const ym = yr + '-' + pad(m), n = Number(monthEnd(ym).slice(8));
+    let cells = '', mm = 0;
+    for (let d = 1; d <= 31; d++) {
+      if (d > n) { cells += '<i class="hc none"></i>'; continue; }
+      const iso_ = ym + '-' + pad(d), v = by[iso_] || 0, ms = milesOn(iso_);
+      mm += v; if (v) active++;
+      cells += `<i class="hc l${heatLvl(v)}${iso_ > td ? ' fut' : ''}${iso_ === td ? ' now' : ''}${ms.length ? ' ms mc-' + ms[0].p : ''}" title="${fD(iso_, { day: 'numeric', month: 'short' })}${v ? ' · ' + dur(v) : ''}${ms.length ? ' · ' + ms.map(x => x.label).join(', ') : ''}"></i>`;
+    }
+    tot += mm;
+    rows += `<button class="hrow-y" data-act="ymonth" data-v="${ym}" aria-label="${monthName(ym)} ${yr}: ${mm ? dur(mm) : 'belum ada sesi'}"><span class="hy-m">${monthName(ym).slice(0, 3)}</span><span class="hy-cells">${cells}</span><span class="hy-t">${mm ? nf(mm / 60, mm < 600 ? 1 : 0) + ' j' : ''}</span></button>`;
+  }
+  const years = ['2026', '2027'];
+  return `<section class="block ycards-wrap">
+      <div class="block-head"><h2>Dua belas bulan 2027</h2><span class="muted small">ketuk bulan untuk detail</span></div>
+      <div class="ycards">${cards}</div>
+      <p class="muted small-note">Persentase = target gabungan HSK, FMVA, dan FPAP di akhir bulan menurut minggu rencana di spreadsheet.</p>
+    </section>
+    <section class="block">
+      <div class="block-head"><h2>Semua 365 hari</h2><div class="seg small">${years.map(y => `<button class="${y === yr ? 'on' : ''}" data-act="gridyear" data-v="${y}">${y}</button>`).join('')}</div></div>
+      <div class="card pad ygrid">
+        <p class="ygrid-sum">${active ? `<b>${nf(active)}</b> hari belajar · <b>${nf(tot / 60, 1)}</b> jam di ${yr}` : `Belum ada sesi di ${yr}. Setiap sesi yang dicatat mewarnai satu kotak.`}</p>
+        ${rows}
+        <div class="ylegend"><span>Sedikit</span>${[1, 2, 3, 4].map(l => `<i class="hc l${l}"></i>`).join('')}<span>Banyak</span><span class="ylegend-ms"><i class="hc ms mc-fmva"></i>Tonggak ujian</span></div>
+      </div>
+    </section>`;
+}
+
+function vBulan() {
+  const td = today();
+  const ym = S.calMonth || (td < '2027-01-01' ? td.slice(0, 7) : td.slice(0, 7));
+  const yr = ym.slice(0, 4), [st, sname, sdesc] = stageOf(ym), first = ym + '-01', end = monthEnd(ym), n = Number(end.slice(8));
+  const minYm = '2026-10', maxYm = '2027-12';
+  const letters = Array.from({ length: 12 }, (_, i) => { const y = yr + '-' + pad(i + 1), ok = y >= minYm && y <= maxYm; return `<button class="ml${y === ym ? ' on' : ''}" ${ok ? `data-act="calm" data-v="${y}"` : 'disabled'} aria-label="${MONTHS_ID[i]} ${yr}">${MONTH_LETTER[i]}</button>`; }).join('');
+  const h = habits(), by = dayMins(), M = model();
+  // kalender Sen–Min
+  const lead = (pd(first).getDay() + 6) % 7;
+  let cells = '';
+  for (let i = 0; i < lead; i++) cells += '<span class="cd blank"></span>';
+  for (let d = 1; d <= n; d++) {
+    const date = ym + '-' + pad(d), v = by[date] || 0, ms = milesOn(date), fut = date > td;
+    const hv = h && date >= h.from && date <= td ? (h.checks[date] || []).length / h.list.length : null;
+    cells += `<button class="cd${fut ? ' fut' : ''}${date === td ? ' now' : ''}${v ? ' has' : ''}" data-act="day" data-v="${date}" aria-label="${fD(date, { weekday: 'long', day: 'numeric', month: 'long' })}${v ? ', ' + dur(v) : ''}${ms.length ? ', ' + ms.map(x => x.label).join(', ') : ''}">
+      <span class="cd-n">${d}</span>
+      ${v ? `<span class="cd-m l${heatLvl(v)}">${v >= 60 ? nf(v / 60, 1) + 'j' : v + 'm'}</span>` : ''}
+      ${ms.map(x => `<span class="cd-ms mc-${x.p}">${esc(x.short)}</span>`).join('')}
+      ${hv != null ? `<span class="cd-h" style="--h:${Math.round(hv * 100)}%"></span>` : ''}
+    </button>`;
+  }
+  // panel target bulan
+  const items = plannedIn(ym), ms = milestones().filter(m => m.date.slice(0, 7) === ym), stat = monthStats(ym);
+  const perP = PROGS.map(p => [p, M.mins(p, first, end)]);
+  const plan = avgPct(end, 'plan'), real = avgPct(end > td ? td : end, 'done');
+  const list = items.length ? items.map(x => `<li><span class="dot mc-${x.p.toLowerCase()}"></span><span class="tl-name">${esc(x.name)}</span><span class="tl-date">${fD(x.plan, { day: 'numeric', month: 'short' })}</span>${pill(x.status, x.kind === 'course' ? cstat(x.status) : x.status)}</li>`).join('')
+    : '<li class="muted">Tidak ada pelajaran atau kursus yang dijadwalkan selesai bulan ini.</li>';
+  let habitLine = '';
+  if (h && ym >= h.from.slice(0, 7) && first <= td) {
+    let done = 0, tot = 0;
+    for (let d = first; d <= end && d <= td; d = addDays(d, 1)) { tot += h.list.length; done += (h.checks[d] || []).length; }
+    habitLine = `<div><dt>Habit tercentang</dt><dd>${tot ? Math.round(done / tot * 100) : 0}%</dd></div>`;
+  }
+  return `<section class="mhead">
+      <div class="mhead-nav">
+        <button class="icon-btn small" ${ym > minYm ? `data-act="calm" data-v="${ymAdd(ym, -1)}"` : 'disabled'} aria-label="Bulan sebelumnya">‹</button>
+        <div class="mletters">${letters}</div>
+        <button class="icon-btn small" ${ym < maxYm ? `data-act="calm" data-v="${ymAdd(ym, 1)}"` : 'disabled'} aria-label="Bulan berikutnya">›</button>
+      </div>
+      <div class="mhead-body">
+        <div><h2 class="mname">${monthName(ym)} <span>${yr}</span></h2><p class="mstage"><b>${esc(sname)}</b> ${esc(sdesc)}</p></div>
+        ${plantSVG(st, sname)}
+      </div>
+    </section>
+    <div class="mgrid">
+      <section class="card cal">
+        <div class="cal-dow">${['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map(x => `<span>${x}</span>`).join('')}</div>
+        <div class="cal-days">${cells}</div>
+        <p class="cal-key"><span><i class="cd-m l2">45m</i> menit belajar</span>${h ? '<span><i class="cd-h key" style="--h:60%"></i> habit tercentang</span>' : ''}<span>Ketuk tanggal untuk detail</span></p>
+      </section>
+      <aside class="mside">
+        <section class="card pad mtarget">
+          <p class="mt-label">Target kesiapan akhir ${monthName(ym)}</p>
+          <p class="mt-big">${Math.round(plan * 100)}%</p>
+          <dl class="mt-dl">
+            <div><dt>Nyata ${end > td ? 'hari ini' : 'akhir bulan'}</dt><dd>${first > td ? '–' : Math.round(real * 100) + '%'}</dd></div>
+            <div><dt>Jam tercatat</dt><dd>${hrs(stat.mins)}</dd></div>
+            <div><dt>Hari belajar</dt><dd>${nf(stat.days)} dari ${n}</dd></div>
+            ${habitLine}
+          </dl>
+          ${stat.mins ? `<div class="mt-split">${perP.filter(x => x[1]).map(([p, m]) => `<span>${badge(p)} ${hrs(m)}</span>`).join('')}</div>` : ''}
+        </section>
+        <section class="card pad">
+          <h3 class="mt-h">Jadwal selesai bulan ini</h3>
+          ${ms.length ? `<ul class="tlist">${ms.map(m => `<li><span class="dot mc-${m.p}"></span><span class="tl-name"><b>${esc(m.label)}</b></span><span class="tl-date">${fD(m.date, { day: 'numeric', month: 'short' })}</span></li>`).join('')}</ul>` : ''}
+          <ul class="tlist">${list}</ul>
+        </section>
+      </aside>
+    </div>`;
+}
+
+function openDay(date) {
+  const M = model(), h = habits(), td = today(), logs = M.logs.filter(l => l.date === date), ms = milesOn(date);
+  const hOk = h && date >= h.from && date <= td && date.slice(0, 4) === String(h.year);
+  const habitsHtml = hOk ? `<h3 class="mt-h">Habit</h3><div class="habits small">${h.list.map(x => { const on = hOn(h, date, x.idx); return `<button class="habit ${on ? 'on' : ''}" data-act="habit" data-idx="${x.idx}" data-date="${date}" aria-pressed="${on}"><span class="tick">${CHECK}</span><span class="habit-name">${esc(x.name)}</span></button>`; }).join('')}</div>` : '';
+  S.dayOpen = date;
+  openSheet(`
+    <div class="sheet-head"><h2>${fD(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</h2><button type="button" class="icon-btn" data-act="close" aria-label="Tutup">✕</button></div>
+    ${ms.map(m => `<p class="day-ms mc-${m.p}"><span class="dot mc-${m.p}"></span>${esc(m.label)}</p>`).join('')}
+    <h3 class="mt-h">Sesi belajar ${logs.length ? '· ' + dur(logs.reduce((s, l) => s + l.minutes, 0)) : ''}</h3>
+    ${logs.length ? `<div class="card list">${logs.map(logItem).join('')}</div>` : `<p class="muted">${date > td ? 'Tanggal ini belum tiba.' : 'Tidak ada sesi tercatat.'}</p>`}
+    ${habitsHtml}
+    ${date <= td ? `<div class="sheet-actions"><button class="btn primary block" type="button" data-act="add" data-preset='${esc(JSON.stringify({ date }))}'>Catat sesi di tanggal ini</button></div>` : ''}`);
+}
+
+/* ---------- grafik rencana vs nyata ---------- */
+function planChartBlock() {
+  const P = S.planP || 'HSK', items = planAll()[P], td = today();
+  const prog = model().prog[P];
+  const dates = items.map(x => x.plan).filter(Boolean);
+  const x0 = [S.data.cfg.planStart, S.data.mandarin.start, ...dates].filter(okDate).sort()[0] || addDays(td, -60);
+  const x1 = [prog.target, ...dates, td].filter(okDate).sort().pop();
+  const seg = `<div class="seg small">${PROGS.map(p => `<button class="${p === P ? 'on' : ''}" data-act="planp" data-v="${p}">${p}</button>`).join('')}</div>`;
+  if (!items.length) return `<section class="block"><div class="block-head"><h2>Rencana vs nyata</h2>${seg}</div>${empty('Belum ada rencana', 'Isi minggu rencana di spreadsheet supaya garis rencana muncul.')}</section>`;
+  const W = 340, H = 190, L = 34, R = 10, T = 14, B = 26, pw = W - L - R, ph = H - T - B, span = Math.max(1, diff(x1, x0));
+  const X = d => L + clamp(diff(d, x0) / span) * pw, Y = v => T + ph - v * ph;
+  const steps = key => {
+    const ds = [...new Set(items.map(x => x[key]).filter(Boolean).map(d => d < x0 ? x0 : d))].sort();
+    let p = `M${X(x0).toFixed(1)},${Y(pctBy(items, x0, key)).toFixed(1)}`, last = pctBy(items, x0, key);
+    ds.forEach(d => { if (key === 'done' && d > td) return; const v = pctBy(items, d, key); p += ` H${X(d).toFixed(1)} V${Y(v).toFixed(1)}`; last = v; });
+    p += ` H${X(key === 'done' ? (td < x1 ? td : x1) : x1).toFixed(1)}`;
+    return p;
+  };
+  let g = '';
+  [0, .25, .5, .75, 1].forEach(v => g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}"/><text class="tick" x="${L - 6}" y="${Y(v) + 3.5}" text-anchor="end">${v * 100}%</text>`);
+  for (let ym = ymAdd(x0.slice(0, 7), 1); ym + '-01' <= x1; ym = ymAdd(ym, 1)) {
+    const x = X(ym + '-01'), m = Number(ym.slice(5));
+    if (span > 300 && m % 2 === 0) continue;
+    g += `<line class="mtick" x1="${x}" x2="${x}" y1="${T + ph}" y2="${T + ph + 4}"/><text class="tick" x="${x}" y="${H - 8}" text-anchor="middle">${MONTH_LETTER[m - 1]}${m === 1 ? '<tspan class="yr-t"> ' + ym.slice(2, 4) + '</tspan>' : ''}</text>`;
+  }
+  const xt = X(td);
+  g += `<line class="today-l" x1="${xt}" x2="${xt}" y1="${T}" y2="${T + ph}"/><text class="tick today-t" x="${xt}" y="${T - 4}" text-anchor="middle">hari ini</text>`;
+  if (okDate(prog.target)) g += `<rect class="mile m-${P.toLowerCase()}" x="${X(prog.target) - 4}" y="${Y(1) - 4}" width="8" height="8" rx="1.5" transform="rotate(45 ${X(prog.target)} ${Y(1)})"/>`;
+  g += `<path class="pl-plan" d="${steps('plan')}"/><path class="pl-real l-${P.toLowerCase()}" d="${steps('done')}"/>`;
+  g += `<line class="hover-l" x1="0" x2="0" y1="${T}" y2="${T + ph}" style="display:none"/><rect class="hover-hit" x="${L}" y="${T}" width="${pw}" height="${ph}" fill="transparent"/>`;
+  S.planCtx = { x0, x1, L, pw, items };
+  const pv = pctBy(items, td, 'plan'), rv = pctBy(items, td, 'done'), gap = Math.round((rv - pv) * 100);
+  return `<section class="block">
+    <div class="block-head"><h2>Rencana vs nyata</h2>${seg}</div>
+    <div class="card pad">
+      <div class="legend-row"><span><span class="ln dash"></span>Rencana (dari minggu rencana)</span><span><span class="ln f-${P.toLowerCase()}"></span>Nyata</span></div>
+      <svg class="chart plan-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Rencana ${Math.round(pv * 100)} persen, nyata ${Math.round(rv * 100)} persen hari ini">${g}</svg>
+      <p class="readout" id="plan-readout"><strong>Hari ini</strong> rencana ${Math.round(pv * 100)}%, nyata ${Math.round(rv * 100)}% · ${gap >= 0 ? (gap ? 'unggul ' + gap + ' poin' : 'sesuai rencana') : 'tertinggal ' + (-gap) + ' poin'}</p>
+    </div></section>`;
+}
+function planHover(ev) {
+  const svg = ev.target.closest('.plan-chart'), c = S.planCtx;
+  if (!svg || !c) return;
+  const r = svg.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width * 340;
+  const f = clamp((x - c.L) / c.pw), d = addDays(c.x0, Math.round(f * diff(c.x1, c.x0)));
+  const ln = svg.querySelector('.hover-l');
+  ln.style.display = ''; ln.setAttribute('x1', x); ln.setAttribute('x2', x);
+  const pv = pctBy(c.items, d, 'plan'), rv = d <= today() ? pctBy(c.items, d, 'done') : null;
+  $('#plan-readout').innerHTML = `<strong>${fD(d)}</strong> rencana ${Math.round(pv * 100)}%${rv != null ? `, nyata ${Math.round(rv * 100)}%` : ''}`;
+}
+
 /* ---------- SETUP ---------- */
 function vSetup() {
   return `<div class="setup">
@@ -609,7 +994,7 @@ async function doSetup(ev) {
 }
 
 /* ---------- render ---------- */
-const TITLES = { beranda: 'Beranda', riwayat: 'Riwayat', silabus: 'Silabus & target', wawasan: 'Wawasan', habit: 'Habit tracker' };
+const TITLES = { beranda: 'Beranda', riwayat: 'Riwayat', silabus: 'Silabus & target', y27: 'Perjalanan 2027', habit: 'Habit tracker' };
 function render() {
   const v = $('#view');
   document.body.classList.toggle('no-conn', !S.conn);
@@ -620,11 +1005,11 @@ function render() {
   if (!S.data) { v.innerHTML = '<div class="skeleton"><i></i><i></i><i></i><p>Memuat data dari Google Sheets…</p></div>'; return; }
   const y = window.scrollY;
   v.className = 'view v-' + S.view;
-  v.innerHTML = S.view === 'beranda' ? vBeranda() : S.view === 'riwayat' ? vRiwayat() : S.view === 'silabus' ? vSilabus() : S.view === 'habit' ? vHabit() : vWawasan();
+  v.innerHTML = S.view === 'beranda' ? vBeranda() : S.view === 'riwayat' ? vRiwayat() : S.view === 'silabus' ? vSilabus() : S.view === 'habit' ? vHabit() : v2027();
   window.scrollTo(0, y);
   chip();
 }
-function go(view) { S.view = view; S.sel = -1; render(); window.scrollTo(0, 0); }
+function go(view) { if (view === 'wawasan') { view = 'y27'; S.ytab = 'wawasan'; } S.view = view; S.sel = -1; render(); window.scrollTo(0, 0); }
 
 /* ---------- sheet (panel bawah) ---------- */
 function openSheet(html) {
@@ -638,7 +1023,7 @@ function closeSheet() {
   const s = $('#sheet');
   s.classList.remove('in'); $('#scrim').classList.remove('in');
   document.body.classList.remove('lock');
-  S.form = null;
+  S.form = null; S.dayOpen = null;
   setTimeout(() => { s.hidden = true; $('#scrim').hidden = true; s.innerHTML = ''; }, 220);
 }
 
@@ -685,6 +1070,7 @@ function openForm(preset, log) {
   } else {
     F.program = (preset && preset.program) || last.program || 'HSK';
     F.topic = (preset && preset.topic) || '';
+    if (preset && okDate(preset.date) && preset.date <= today()) F.date = preset.date;
     if (last.minutes) F.minutes = last.minutes;
   }
   const chips = [15, 30, 45, 60, 90, 120];
@@ -933,6 +1319,12 @@ document.addEventListener('click', ev => {
   else if (a === 'vocab') cycleVocab(Number(el.dataset.row));
   else if (a === 'habit') toggleHabit(Number(el.dataset.idx), el.dataset.date);
   else if (a === 'hmonth') { S.hmonth = el.dataset.v; render(); }
+  else if (a === 'ytab') { S.ytab = el.dataset.v; render(); }
+  else if (a === 'ymonth') { S.ytab = 'bulan'; S.calMonth = el.dataset.v; render(); window.scrollTo(0, 0); }
+  else if (a === 'calm') { S.calMonth = el.dataset.v; render(); }
+  else if (a === 'gridyear') { S.gridYear = el.dataset.v; render(); }
+  else if (a === 'planp') { S.planP = el.dataset.v; render(); }
+  else if (a === 'day') openDay(el.dataset.v);
   else if (a === 'q-next') { const k = el.dataset.k, n = (S.quotes[k] || []).length; if (n > 1) { S.qoff[k] += 1 + Math.floor(Math.random() * (n - 1)); render(); } }
   else if (a === 'hist') { S.hist[el.dataset.k] = el.dataset.v; render(); }
   else if (a === 'dist') { S.dist = Number(el.dataset.v); render(); }
@@ -969,6 +1361,7 @@ document.addEventListener('change', ev => {
   else if (id === 'q-target') { S.qmode.target = v; paintQMode(); }
   else if (id === 'f-topic' && S.form) { S.form.topic = v; paintForm(); if (v === 'X') $('#f-custom').focus(); }
 });
+document.addEventListener('pointermove', ev => { if (ev.target.closest && ev.target.closest('.plan-chart')) planHover(ev); });
 window.addEventListener('online', () => refresh(true));
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.conn && Date.now() - (S.lastLoad || 0) > 5 * 60e3) { S.lastLoad = Date.now(); refresh(true); } });
 
