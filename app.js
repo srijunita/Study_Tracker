@@ -260,6 +260,7 @@ function vBeranda() {
   const recent = M.logs.slice(0, 3);
   return `<div class="home">
     ${heroCard()}
+    ${missionCard()}
     ${quoteZh()}
     <section class="stats">
       <div class="stat"><span class="stat-v">${nf(st)}<small> hari</small></span><span class="stat-l">Beruntun</span></div>
@@ -745,12 +746,123 @@ function heroCard() {
   </section>`;
 }
 
+
+/* ---------- RENCANA 285 HARI (Extra Mandarin & English) ---------- */
+const TRACKS = { md: { name: 'Mandarin ekstra', short: 'Mandarin', badge: 'b-hsk' }, en: { name: 'English', short: 'English', badge: 'b-en' } };
+function daily() { const d = S.data && S.data.daily; return d && (d.md.length || d.en.length) ? d : null; }
+function dayNo(date) { const d = daily(); return d ? diff(date || today(), d.start) + 1 : 0; }
+const dayDate = n => addDays(daily().start, n - 1);
+const dItem = (track, n) => (daily()[track] || []).find(x => x[0] === n);
+const dDone = x => x && x[x.length - 1] === 1;
+const PETAL_CHECK = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
+function dStats(track) {
+  const list = daily()[track] || [], n = Math.min(dayNo(), list.length);
+  let done = 0, missed = 0;
+  list.forEach(x => { if (dDone(x)) done++; else if (x[0] < n) missed++; });
+  return { total: list.length, done, missed, today: n };
+}
+function missionRow(track, x, compact) {
+  if (!x) return '';
+  const on = dDone(x), T = TRACKS[track];
+  const meta = track === 'md' ? [x[1] ? 'Minggu ' + x[1] : '', x[2]].filter(Boolean).join(' · ') : [x[2], x[3]].filter(Boolean).join(' · ');
+  const title = track === 'md' ? x[3] : x[4], extra = track === 'md' ? x[4] : '';
+  return `<div class="mrow${on ? ' on' : ''}">
+    <button class="mcheck" data-act="daily" data-t="${track}" data-n="${x[0]}" aria-pressed="${on}" aria-label="${on ? 'Batalkan selesai' : 'Tandai selesai'}: ${esc(T.name)} hari ${x[0]}">${PETAL_CHECK}</button>
+    <div class="mrow-txt">
+      <span class="mrow-meta"><span class="badge ${T.badge}">${T.short}</span>${esc(meta)}</span>
+      <strong>${esc(title)}</strong>
+      ${extra && !compact ? `<span class="mrow-extra">${esc(extra)}</span>` : ''}
+    </div>
+  </div>`;
+}
+function missionCard() {
+  const d = daily(); if (!d) return '';
+  const n = dayNo(), total = Math.max(d.md.length, d.en.length);
+  if (n < 1) return `<section class="mission"><p class="mission-kicker">Rencana 285 hari</p><h2 class="mission-h">Dimulai ${fD(d.start, { day: 'numeric', month: 'long' })}</h2></section>`;
+  if (n > total) return `<section class="mission"><p class="mission-kicker">Rencana 285 hari</p><h2 class="mission-h">Selesai. Selamat datang di 长春 🌸</h2></section>`;
+  const sm = dStats('md'), se = dStats('en'), miss = sm.missed + se.missed;
+  return `<section class="mission">
+    <div class="mission-head">
+      <div><p class="mission-kicker">Misi hari ini</p><h2 class="mission-h">Hari ke-<b>${n}</b> <span>dari ${total}</span></h2></div>
+      <button class="link" data-act="go285">Lihat ${total} hari</button>
+    </div>
+    <div class="mission-bar" role="img" aria-label="Hari ${n} dari ${total}"><div style="width:${(n / total * 100).toFixed(1)}%"></div></div>
+    ${missionRow('md', dItem('md', n))}
+    ${missionRow('en', dItem('en', n))}
+    ${miss ? `<button class="mission-foot" data-act="go285" data-f="belum">Belum dicentang dari hari sebelumnya: ${sm.missed ? `<b>${sm.missed}</b> Mandarin` : ''}${sm.missed && se.missed ? ', ' : ''}${se.missed ? `<b>${se.missed}</b> English` : ''}</button>` : ''}
+  </section>`;
+}
+async function toggleDaily(track, n) {
+  const x = dItem(track, n); if (!x) return;
+  const v = dDone(x) ? 0 : 1, set = val => { const y = dItem(track, n); if (y) y[y.length - 1] = val; };
+  set(v); render();
+  $$(`#sheet [data-act="daily"][data-t="${track}"][data-n="${n}"]`).forEach(b => { b.setAttribute('aria-pressed', !!v); b.closest('.mrow') && b.closest('.mrow').classList.toggle('on', !!v); });
+  setBusy(true);
+  try { await api('setDaily', { track, day: n, done: !!v }); }
+  catch (e) { set(v ? 0 : 1); toast('Gagal menyimpan: ' + e.message, 'err'); }
+  finally { setBusy(false); render(); }
+}
+
+function v285() {
+  const d = daily();
+  if (!d) return empty('Tab rencana 285 hari belum ditemukan', 'Pastikan tab "Extra Md 285 Hari" dan "English 285 Hari" ada di file spreadsheet yang sama dengan skrip.');
+  const tr = S.dtrack || 'md', list = d[tr] || [], st = dStats(tr), n = dayNo(), f = S.dfilter || 'semua';
+  const seg = `<div class="seg big dtracks">${Object.keys(TRACKS).map(k => `<button class="${k === tr ? 'on t-' + k : ''}" data-act="dtrack" data-v="${k}">${TRACKS[k].name}</button>`).join('')}</div>`;
+  // ringkasan: 41 minggu x 7 hari
+  const weeks = Math.ceil(list.length / 7);
+  let dots = '';
+  for (let i = 1; i <= weeks * 7; i++) {
+    const x = list[i - 1];
+    dots += x ? `<i class="dd${dDone(x) ? ' done' : x[0] < n ? ' miss' : ''}${x[0] === n ? ' now' : ''}" style="grid-column:${Math.ceil(i / 7)};grid-row:${(i - 1) % 7 + 1}"></i>` : '';
+  }
+  const summary = `<section class="card pad dsum">
+      <div class="dsum-nums">
+        <div><b>${nf(st.done)}</b><span>selesai</span></div>
+        <div><b>${nf(st.missed)}</b><span>belum dicentang</span></div>
+        <div><b>${nf(Math.max(0, st.total - Math.max(st.today, 0)))}</b><span>hari lagi</span></div>
+      </div>
+      <div class="dgrid" style="grid-template-columns:repeat(${weeks},1fr)" role="img" aria-label="${st.done} dari ${st.total} hari selesai">${dots}</div>
+      <p class="dlegend"><span><i class="dd done"></i>selesai</span><span><i class="dd miss"></i>belum dicentang</span><span><i class="dd now"></i>hari ini</span><span>satu kolom = satu minggu</span></p>
+    </section>`;
+  const fseg = `<div class="seg small dfilter">${[['semua', 'Semua'], ['belum', 'Belum'], ['selesai', 'Selesai']].map(([k, l]) => `<button class="${f === k ? 'on' : ''}" data-act="dfilter" data-v="${k}">${l}</button>`).join('')}</div>`;
+  const keep = x => f === 'semua' || (f === 'selesai' ? dDone(x) : !dDone(x) && x[0] <= Math.max(n, 1));
+  let body = '';
+  for (let w = 1; w <= weeks; w++) {
+    const days = list.filter(x => Math.ceil(x[0] / 7) === w), shown = days.filter(keep);
+    if (!shown.length) continue;
+    const cur = days.some(x => x[0] === n), first = days[0][0], range = `${fD(dayDate(first), { day: 'numeric', month: 'short' })} – ${fD(dayDate(days[days.length - 1][0]), { day: 'numeric', month: 'short' })}`;
+    const doneW = days.filter(dDone).length;
+    if (tr === 'md') {
+      // fokus Mandarin berlaku seminggu: satu kartu, tujuh kotak hari
+      const focus = days[0][3], level = days[0][2];
+      body += `<section class="dweek${cur ? ' cur' : ''}" ${cur ? 'id="dnow"' : ''}>
+        <div class="dweek-head"><span>Minggu ${w}${cur ? ' · minggu ini' : ''}</span><span>${range} · ${doneW}/${days.length}</span></div>
+        <p class="dweek-lvl">${esc(level)}</p><h3 class="dweek-title">${esc(focus)}</h3>
+        ${days.some(x => x[4]) ? `<ul class="dweek-detail">${days.filter(x => x[4]).map(x => `<li><b>Hari ${x[0]}</b> ${esc(x[4])}</li>`).join('')}</ul>` : ''}
+        <div class="dweek-days">${days.map(x => `<button class="dchip${dDone(x) ? ' on' : x[0] < n ? ' miss' : ''}${x[0] === n ? ' now' : ''}" ${x[0] > n ? 'disabled' : `data-act="daily" data-t="md" data-n="${x[0]}"`} aria-pressed="${dDone(x)}" aria-label="Hari ${x[0]}, ${fD(dayDate(x[0]), { weekday: 'long', day: 'numeric', month: 'short' })}"><span>${fD(dayDate(x[0]), { weekday: 'short' }).slice(0, 3)}</span><b>${x[0]}</b></button>`).join('')}</div>
+      </section>`;
+    } else {
+      body += `<section class="dweek${cur ? ' cur' : ''}" ${cur ? 'id="dnow"' : ''}>
+        <div class="dweek-head"><span>Minggu ${w}${cur ? ' · minggu ini' : ''} · ${esc(days[0][2])}</span><span>${range} · ${doneW}/${days.length}</span></div>
+        <div class="dlist">${shown.map(x => `<div class="drow${dDone(x) ? ' on' : x[0] < n ? ' miss' : ''}${x[0] === n ? ' now' : ''}">
+          <button class="mcheck" ${x[0] > n ? 'disabled' : `data-act="daily" data-t="en" data-n="${x[0]}"`} aria-pressed="${dDone(x)}" aria-label="Hari ${x[0]}: ${esc(x[4])}">${PETAL_CHECK}</button>
+          <div class="drow-txt"><span>Hari ${x[0]} · ${fD(dayDate(x[0]), { weekday: 'short', day: 'numeric', month: 'short' })}${x[3] && x[3] !== 'Materi' ? ` · <em class="dtype t-${x[3].toLowerCase()}">${esc(x[3])}</em>` : ''}</span><strong>${esc(x[4])}</strong></div>
+        </div>`).join('')}</div>
+      </section>`;
+    }
+  }
+  return seg + summary + `<div class="block-head dbar"><h2>Per minggu</h2>${fseg}</div>`
+    + (n >= 1 && n <= list.length ? '<button class="btn small djump" data-act="djump">Ke hari ini</button>' : '')
+    + (body ? `<div class="dweeks">${body}</div>` : empty(f === 'selesai' ? 'Belum ada yang dicentang' : 'Semua sudah dicentang', f === 'selesai' ? 'Hari yang dicentang akan muncul di sini.' : 'Tidak ada hari yang tertinggal. Pertahankan!'));
+}
+
 /* ---------- tampilan 2027: Tahun · Bulan · Wawasan ---------- */
 function v2027() {
   const tab = S.ytab || 'tahun';
-  const seg = `<div class="seg ytabs" role="tablist">${[['tahun', 'Tahun'], ['bulan', 'Bulan'], ['wawasan', 'Wawasan']].map(([k, l]) => `<button role="tab" class="${tab === k ? 'on' : ''}" aria-selected="${tab === k}" data-act="ytab" data-v="${k}">${l}</button>`).join('')}</div>`;
+  const seg = `<div class="seg ytabs" role="tablist">${[['tahun', 'Tahun'], ['bulan', 'Bulan'], ['285', '285 Hari'], ['wawasan', 'Wawasan']].map(([k, l]) => `<button role="tab" class="${tab === k ? 'on' : ''}" aria-selected="${tab === k}" data-act="ytab" data-v="${k}">${l}</button>`).join('')}</div>`;
   if (!S.data) return seg;
   if (tab === 'bulan') return seg + vBulan();
+  if (tab === '285') return seg + v285();
   if (tab === 'wawasan') return seg + planChartBlock() + `<div class="v-wawasan">${vWawasan()}</div>`;
   return seg + vTahun();
 }
@@ -902,6 +1014,7 @@ function openDay(date) {
     ${ms.map(m => `<p class="day-ms mc-${m.p}"><span class="dot mc-${m.p}"></span>${esc(m.label)}</p>`).join('')}
     <h3 class="mt-h">Sesi belajar ${logs.length ? '· ' + dur(logs.reduce((s, l) => s + l.minutes, 0)) : ''}</h3>
     ${logs.length ? `<div class="card list">${logs.map(logItem).join('')}</div>` : `<p class="muted">${date > td ? 'Tanggal ini belum tiba.' : 'Tidak ada sesi tercatat.'}</p>`}
+    ${daily() && dayNo(date) >= 1 && dItem('md', dayNo(date)) ? `<h3 class="mt-h">Rencana 285 hari · hari ke-${dayNo(date)}</h3><div class="card mission-in">${date <= td ? missionRow('md', dItem('md', dayNo(date)), true) + missionRow('en', dItem('en', dayNo(date)), true) : missionRow('md', dItem('md', dayNo(date)), true).replace(/data-act="daily"/g, 'disabled') + missionRow('en', dItem('en', dayNo(date)), true).replace(/data-act="daily"/g, 'disabled')}</div>` : ''}
     ${habitsHtml}
     ${date <= td ? `<div class="sheet-actions"><button class="btn primary block" type="button" data-act="add" data-preset='${esc(JSON.stringify({ date }))}'>Catat sesi di tanggal ini</button></div>` : ''}`);
 }
@@ -1148,6 +1261,7 @@ function render() {
   v.className = 'view v-' + S.view;
   v.innerHTML = S.view === 'beranda' ? vBeranda() : S.view === 'riwayat' ? vRiwayat() : S.view === 'silabus' ? vSilabus() : S.view === 'habit' ? vHabit() : v2027();
   window.scrollTo(0, y);
+  if (S.dScroll && S.view === 'y27' && S.ytab === '285') { S.dScroll = false; const t = $('#dnow'); if (t) requestAnimationFrame(() => t.scrollIntoView({ block: 'center' })); }
   chip();
 }
 function go(view) { if (view === 'wawasan') { view = 'y27'; S.ytab = 'wawasan'; } S.view = view; S.sel = -1; render(); window.scrollTo(0, 0); }
@@ -1462,13 +1576,18 @@ document.addEventListener('click', ev => {
   else if (a === 'vocab') cycleVocab(Number(el.dataset.row));
   else if (a === 'habit') toggleHabit(Number(el.dataset.idx), el.dataset.date);
   else if (a === 'hmonth') { S.hmonth = el.dataset.v; render(); }
-  else if (a === 'ytab') { S.ytab = el.dataset.v; render(); }
+  else if (a === 'ytab') { S.ytab = el.dataset.v; if (S.ytab === '285') S.dScroll = true; render(); }
   else if (a === 'ymonth') { S.ytab = 'bulan'; S.calMonth = el.dataset.v; render(); window.scrollTo(0, 0); }
   else if (a === 'calm') { S.calMonth = el.dataset.v; render(); }
   else if (a === 'gridyear') { S.gridYear = el.dataset.v; render(); }
   else if (a === 'planp') { S.planP = el.dataset.v; render(); }
   else if (a === 'day') openDay(el.dataset.v);
   else if (a === 'timer-start') startTimer();
+  else if (a === 'daily') toggleDaily(el.dataset.t, Number(el.dataset.n));
+  else if (a === 'go285') { S.view = 'y27'; S.ytab = '285'; if (el.dataset.f) S.dfilter = el.dataset.f; S.dScroll = true; render(); }
+  else if (a === 'dtrack') { S.dtrack = el.dataset.v; render(); }
+  else if (a === 'dfilter') { S.dfilter = el.dataset.v; render(); }
+  else if (a === 'djump') { const t = $('#dnow'); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
   else if (/^timer-/.test(a)) timerAction(a);
   else if (a === 'q-next') { const k = el.dataset.k, n = (S.quotes[k] || []).length; if (n > 1) { S.qoff[k] += 1 + Math.floor(Math.random() * (n - 1)); render(); } }
   else if (a === 'hist') { S.hist[el.dataset.k] = el.dataset.v; render(); }
