@@ -261,6 +261,7 @@ function vBeranda() {
   return `<div class="home">
     ${heroCard()}
     ${missionCard()}
+    ${ccHomeCard()}
     ${quoteZh()}
     <section class="stats">
       <div class="stat"><span class="stat-v">${nf(st)}<small> hari</small></span><span class="stat-l">Beruntun</span></div>
@@ -856,13 +857,235 @@ function v285() {
     + (body ? `<div class="dweeks">${body}</div>` : empty(f === 'selesai' ? 'Belum ada yang dicentang' : 'Semua sudah dicentang', f === 'selesai' ? 'Hari yang dicentang akan muncul di sini.' : 'Tidak ada hari yang tertinggal. Pertahankan!'));
 }
 
+
+/* ---------- SURVIVAL KIT 长春 (tab Changchun27) ---------- */
+const CC_TABS = [['A', 'Checklist'], ['G', 'Aplikasi'], ['H', '30 hari pertama'], ['I', 'Strategi'], ['J', 'Anggaran'], ['K', 'Packing'], ['L', 'Darurat'], ['X', 'Lainnya']];
+function cc() { const c = S.data && S.data.cc; return c && !c.error && c.sections.length ? c : null; }
+const ccSec = key => (cc().sections || []).find(s => key === 'I2' ? /^I2\./.test(s.title) : s.key === key);
+const ccLast = sec => (sec.allowed || ['Belum', 'Selesai']).slice(-1)[0];
+const ccDone = (sec, x) => x.c[sec.statusCol] === ccLast(sec);
+const ccSum = label => { const r = (cc().summary || []).find(x => norm(x[0]).startsWith(label)); return r ? r[1] : ''; };
+function norm(v) { return String(v || '').trim().toLowerCase(); }
+/** Angka dari teks tampilan sheet, tahan format 14.000 / 14,000 / 1.234,5 / Rp 2.600. */
+function numID(v) {
+  if (typeof v === 'number') return v;
+  let t = String(v || '').replace(/[^\d.,-]/g, '');
+  if (/^-?\d{1,3}([.,]\d{3})+$/.test(t)) t = t.replace(/[.,]/g, '');
+  else if (/,\d{1,2}$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');
+  else t = t.replace(/,/g, '');
+  const n = Number(t); return isFinite(n) ? n : 0;
+}
+const ccNum = (x, col) => x.n && typeof x.n[col] === 'number' ? x.n[col] : numID(x.c[col]);
+const ccRaw = label => { const N = cc().nums || {}; const k = Object.keys(N).find(k => k.startsWith(label)); return k != null ? N[k] : numID(ccSum(label)); };
+const rp = n => 'Rp ' + nf(n);
+const rpShort = n => n >= 1e6 ? 'Rp ' + nf(n / 1e6, 1) + ' jt' : rp(n);
+/** Tenggat butir checklist: akhir bulan target. */
+function ccDue(sec, x) {
+  const h = (sec.header || []).find(y => norm(y[1]).startsWith('target bulan'));
+  if (h && x.d && x.d[h[0]]) return monthEnd(x.d[h[0]].slice(0, 7));
+  const v = h ? x.c[h[0]] : '';
+  const m = String(v || '').match(/(\d{4})-(\d{2})/) || null;
+  if (m) return monthEnd(m[1] + '-' + m[2]);
+  const d = String(v || '').match(/(\d{1,2})[-/ ](\w{3,})[-/ ](\d{4})/);
+  if (d) { const mi = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].findIndex(k => norm(d[2]).startsWith(k)) + 1 || ['jan', 'feb', 'mar', 'apr', 'mei', 'jun', 'jul', 'agu', 'sep', 'okt', 'nov', 'des'].findIndex(k => norm(d[2]).startsWith(k)) + 1; if (mi) return monthEnd(d[3] + '-' + pad(mi)); }
+  return '';
+}
+function ccChecklistStats() {
+  const A = ccSec('A'); if (!A) return null;
+  const td = today(), me = monthEnd(td.slice(0, 7));
+  let done = 0, late = 0, month = 0;
+  A.rows.forEach(x => { if (ccDone(A, x)) { done++; return; } const due = ccDue(A, x); if (due && due < td) late++; else if (due && due <= me) month++; });
+  return { done, total: A.rows.length, late, month };
+}
+function ccHomeCard() {
+  if (!cc()) return '';
+  const st = ccChecklistStats(), dep = cc().depart, left = dep ? diff(dep, today()) : null;
+  if (!st) return '';
+  const alert = st.late ? `<b class="cc-late">${st.late} lewat tenggat</b>` : st.month ? `<b>${st.month} tenggat bulan ini</b>` : 'tidak ada tenggat dekat';
+  return `<button class="cc-home" data-act="gocc" data-v="A">
+    <span class="cc-home-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h16v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M9 8V5h6v3"/><path d="M4 13h16"/></svg></span>
+    <span class="cc-home-txt"><strong>Survival kit 长春</strong><span>Checklist ${st.done}/${st.total} · ${alert}</span></span>
+    ${left != null ? `<span class="cc-home-d"><b>${nf(Math.max(0, left))}</b>hari</span>` : ''}
+  </button>`;
+}
+
+function vCc() {
+  const C = cc();
+  if (!C) return empty('Tab Changchun27 belum terbaca', 'Pastikan tab "Changchun27" ada di file spreadsheet yang sama dengan skrip, lalu muat ulang.');
+  const key = S.ccTab || 'A', td = today(), st = ccChecklistStats() || { done: 0, total: 0 };
+  const dep = C.depart, left = dep ? diff(dep, td) : null;
+  const target = ccRaw('target dana'), saved = ccRaw('dana perahu terkumpul'), fund = target ? clamp(saved / target) : 0;
+  const head = `<section class="cc-hero">
+      <div class="cc-hero-top">
+        <div><p class="hero-kicker">Survival kit</p><h2 class="cc-title">长春 <span>Changchun 2027</span></h2></div>
+        ${left != null ? `<div class="cc-count"><b>${nf(Math.max(0, left))}</b><span>hari ke berangkat<br>${fD(dep, { day: 'numeric', month: 'short', year: 'numeric' })}</span></div>` : ''}
+      </div>
+      <div class="cc-stats">
+        <div><span>Checklist</span><b>${st.done}/${st.total}</b><i class="cc-bar"><i style="width:${st.total ? st.done / st.total * 100 : 0}%"></i></i></div>
+        <div><span>Dana perahu</span><b>${target ? Math.round(fund * 100) + '%' : '–'}</b><i class="cc-bar"><i style="width:${fund * 100}%"></i></i><small>${rpShort(saved)} dari ${rpShort(target)}</small></div>
+      </div>
+      <div class="cc-three">
+        <div><b>Status legal</b><span>Visa X1 → residence permit ≤30 hari setelah mendarat</span></div>
+        <div><b>Uang</b><span>Anggaran 12 bulan siap sebelum berangkat</span></div>
+        <div><b>Musim dingin</b><span>Jan −8°C siang, −20°C malam; perlengkapan & rutinitas</span></div>
+      </div>
+    </section>`;
+  const chips = `<div class="cc-tabs" role="tablist">${CC_TABS.map(([k, l]) => `<button role="tab" class="${k === key ? 'on' : ''}" aria-selected="${k === key}" data-act="cctab" data-v="${k}">${l}</button>`).join('')}</div>`;
+  let body = '';
+  if (key === 'A') body = ccRoadmap() + ccChecklist();
+  else if (key === 'G' || key === 'H' || key === 'K') body = ccToggleList(key);
+  else if (key === 'I') body = ccStrategy();
+  else if (key === 'J') body = ccBudget();
+  else if (key === 'L') body = ccEmergency();
+  else body = ccOthers();
+  return head + chips + `<div class="cc-body">${body}</div>`;
+}
+const ccMissing = () => `<div class="empty"><h3>Bagian ini belum ada di sheet</h3><p>Di Google Sheets, buka menu <b>Study Tracker › Perbarui Changchun27 dari panduan</b>, lalu muat ulang aplikasi.</p></div>`;
+
+function ccRoadmap() {
+  const A = ccSec('A'), td = today();
+  const phases = [['2026-12-01', '2027-02-28', 'Putuskan & menabung', 'Des–Feb', 'Pilih kampus, mulai HSK 2→3, menabung tiap bulan'], ['2027-03-01', '2027-05-31', 'Daftar & belajar', 'Mar–Mei', 'Kirim aplikasi, ikut tes HSK, cek paspor'], ['2027-06-01', '2027-07-31', 'Admission & visa', 'Jun–Jul', 'JW202, form medis, visa X1'], ['2027-08-01', '2027-08-31', 'Packing & terbang', 'Agu', 'Tiket, yuan pertama, tiba beberapa hari lebih awal']];
+  const cnt = (a, b) => { let d = 0, t = 0; (A ? A.rows : []).forEach(x => { const due = ccDue(A, x); if (due && due >= a && due <= monthEnd(b.slice(0, 7))) { t++; if (ccDone(A, x)) d++; } }); return [d, t]; };
+  return `<section class="cc-road">${phases.map(([a, b, name, when, what], i) => {
+      const [d, t] = cnt(a, b), cur = td >= a && td <= b, past = td > b;
+      return `${i === 2 ? '<div class="gate"><i></i>Gerbang: surat penerimaan</div>' : ''}<div class="phase${cur ? ' cur' : ''}${past ? ' past' : ''}${i === 2 ? ' crit' : ''}">
+        <div class="ph-top"><b>${name}</b><span>${when}</span></div><p>${what}</p>${t ? `<span class="ph-n">${d}/${t} butir</span>` : ''}${i === 2 ? '<em>Tahap yang tidak boleh molor</em>' : ''}</div>${i === 2 ? '<div class="gate g2"><i></i>Gerbang: visa X1 di tangan</div>' : ''}`;
+    }).join('')}</section>`;
+}
+
+function ccStatusBtn(sec, x, big) {
+  const v = x.c[sec.statusCol] || (sec.allowed || ['Belum'])[0], done = ccDone(sec, x);
+  return `<button class="cc-st s-${stClass(v === 'Siap' ? 'Selesai' : v)}${big ? ' big' : ''}" data-act="ccst" data-r="${x.r}" aria-label="Status: ${esc(v)}. Ketuk untuk mengganti">${done ? PETAL_CHECK : ''}<span>${esc(v)}</span></button>`;
+}
+function ccChecklist() {
+  const A = ccSec('A'); if (!A) return ccMissing();
+  const f = S.ccFilter || 'aktif', td = today();
+  const faseCol = (A.header.find(y => norm(y[1]) === 'fase') || [])[0], noteCol = (A.header.find(y => norm(y[1]).startsWith('catatan')) || [])[0];
+  const rows = A.rows.filter(x => f === 'semua' || !ccDone(A, x));
+  const groups = [];
+  rows.forEach(x => { const g = x.c[faseCol] || 'Lainnya'; let G = groups.find(y => y.g === g); if (!G) groups.push(G = { g, items: [] }); G.items.push(x); });
+  groups.sort((a, b) => a.g < b.g ? -1 : 1);
+  const seg = `<div class="block-head"><h2>Checklist persiapan</h2><div class="seg small">${[['aktif', 'Belum selesai'], ['semua', 'Semua']].map(([k, l]) => `<button class="${f === k ? 'on' : ''}" data-act="ccfilter" data-v="${k}">${l}</button>`).join('')}</div></div>`;
+  if (!groups.length) return seg + empty('Semua butir selesai', 'Checklist persiapan sudah lengkap.');
+  return seg + `<p class="muted small-note cc-hint">Ketuk status untuk berganti ${esc((A.allowed || []).join(' → '))}. Tanggal selesai terisi otomatis di sheet.</p>` + groups.map(G => `<section class="cc-group"><h3>${esc(G.g)}</h3><div class="card list">${G.items.map(x => {
+      const due = ccDue(A, x), n = due ? diff(due, td) : null, done = ccDone(A, x);
+      const when = !due ? '' : done ? `selesai${x.c[A.dateCol] ? ' ' + esc(x.c[A.dateCol]) : ''}` : n < 0 ? `<b class="cc-late">lewat ${nf(-n)} hari</b>` : n <= 31 ? `<b>${nf(n)} hari lagi</b>` : `target ${fD(due, { month: 'short', year: 'numeric' })}`;
+      return `<div class="cc-item${done ? ' done' : ''}">${ccStatusBtn(A, x)}<div class="cc-item-txt"><strong>${esc(x.c[A.itemCol])}</strong><span>${when}</span>${x.c[noteCol] ? `<small>${esc(x.c[noteCol])}</small>` : ''}</div></div>`;
+    }).join('')}</div></section>`).join('');
+}
+
+function ccToggleList(key) {
+  const sec = ccSec(key); if (!sec) return ccMissing();
+  const H = {}; (sec.header || []).forEach(y => H[norm(y[1]).split(' ')[0]] = y[0]);
+  const title = { G: 'Aplikasi survival', H: '30 hari pertama di Changchun', K: 'Packing list' }[key];
+  const done = sec.rows.filter(x => ccDone(sec, x)).length;
+  const groupCol = key === 'H' ? H['kapan'] : key === 'K' ? H['kelompok'] : H['kapan'];
+  const groups = [];
+  sec.rows.forEach(x => { const g = x.c[groupCol] || ''; let G = groups.find(y => y.g === g); if (!G) groups.push(G = { g, items: [] }); G.items.push(x); });
+  const intro = key === 'H' ? '<p class="cc-warn"><b>Tenggat terpenting:</b> visa X1 hanya berlaku 30 hari setelah masuk China. Residence permit harus terbit sebelum itu.</p>' : '';
+  return `<div class="block-head"><h2>${title}</h2><span class="muted small">${done}/${sec.rows.length} ${key === 'K' ? 'siap' : 'selesai'}</span></div>${intro}
+    ${groups.map(G => `<section class="cc-group">${G.g ? `<h3>${esc(G.g)}</h3>` : ''}<div class="card list">${G.items.map(x => {
+      const on = ccDone(sec, x);
+      const main = key === 'G' ? x.c[H['aplikasi']] : key === 'H' ? x.c[H['langkah']] : x.c[H['barang']];
+      const sub = key === 'G' ? x.c[H['kegunaan']] : '';
+      const tip = x.c[key === 'G' ? H['tips'] : H['catatan']];
+      return `<div class="cc-item${on ? ' done' : ''}">
+        <button class="mcheck" data-act="cctoggle" data-r="${x.r}" aria-pressed="${on}" aria-label="${esc(main)}">${PETAL_CHECK}</button>
+        <div class="cc-item-txt"><strong>${esc(main)}</strong>${sub ? `<span>${esc(sub)}</span>` : ''}${tip ? `<small>${esc(tip)}</small>` : ''}</div></div>`;
+    }).join('')}</div></section>`).join('')}
+    ${(sec.notes || []).map(n => `<p class="cc-note">${esc(n)}</p>`).join('')}`;
+}
+
+function ccStrategy() {
+  const I = ccSec('I'), I2 = ccSec('I2'); if (!I) return ccMissing();
+  const td = today(), H = {}; I.header.forEach(y => H[norm(y[1]).split(' ')[0]] = y[0]);
+  const periods = I.rows.map((x, i) => `<div class="cc-period${i === 0 ? ' first' : ''}"><span class="cp-n">${i + 1}</span><div><span class="cp-when">${esc(x.c[H['periode']])}</span><b>${esc(x.c[H['fokus']])}</b><p>${esc(x.c[H['target']])}</p></div></div>`).join('');
+  let habits = '';
+  if (I2) {
+    const K = {}; I2.header.forEach(y => K[norm(y[1])] = y[0]);
+    habits = `<div class="block-head"><h2>Pegangan harian</h2></div><div class="card list cc-acc">${I2.rows.map((x, i) => `<details${i === 0 ? ' open' : ''}><summary>${esc(x.c[K['area']])}</summary><p>${esc(x.c[K['pegangan']])}</p></details>`).join('')}</div>`;
+  }
+  return `<div class="block-head"><h2>Satu tahun di Changchun</h2></div><div class="cc-periods">${periods}</div>${habits}`;
+}
+
+function ccTable(sec) {
+  const cols = (sec.header || []).map(y => y[0]);
+  return `<div class="cc-table-wrap"><table class="cc-table"><thead><tr>${(sec.header || []).map(y => `<th>${esc(y[1])}</th>`).join('')}</tr></thead><tbody>${sec.rows.map(x => {
+    const n = Object.keys(x.c).length, total = /^total/i.test(x.c[cols[0]] || '');
+    if (n === 1 && !sec.header) return '';
+    return `<tr class="${total ? 'tot' : ''}">${cols.map(c => `<td>${linkify(x.c[c] || '')}</td>`).join('')}</tr>`;
+  }).join('')}</tbody></table></div>`;
+}
+const linkify = t => /^https?:\/\//.test(t) ? `<a href="${esc(t)}" target="_blank" rel="noopener">${esc(t.replace(/^https?:\/\/(www\.)?/, '').slice(0, 38))}…</a>` : esc(t);
+
+function ccBudget() {
+  const J = ccSec('J'), B = ccSec('B');
+  if (!J && !B) return ccMissing();
+  let out = '';
+  if (J) {
+    const H = {}; J.header.forEach(y => H[norm(y[1])] = y[0]);
+    const lo = H['rendah (cny)'], hi = H['tinggi (cny)'], kurs = numID((J.facts[0] || [])[1]) || 2600;
+    const items = J.rows.filter(x => x.c[lo] && !/^total|tabungan|tiket/i.test(x.c[H['pos']] || ''));
+    const ticket = J.rows.find(x => /tiket/i.test(x.c[H['pos']] || ''));
+    const sLo = items.reduce((a, x) => a + ccNum(x, lo), 0), sHi = items.reduce((a, x) => a + ccNum(x, hi), 0);
+    const tLo = ticket ? ccNum(ticket, H['rendah (rp)']) : 0, tHi = ticket ? ccNum(ticket, H['tinggi (rp)']) : 0;
+    const target = ccRaw('target dana'), saved = ccRaw('dana perahu terkumpul');
+    const monthsLeft = Math.max(1, Math.round(diff(cc().depart || goalDate(), today()) / 30.4));
+    const needLo = sLo * kurs + tLo, needHi = sHi * kurs + tHi;
+    out += `<div class="block-head"><h2>Anggaran versi panduan</h2></div>
+      <section class="cc-budget-hero">
+        <div><span>Total setahun di China</span><b>${rpShort(sLo * kurs)} – ${rpShort(sHi * kurs)}</b><small>CNY ${nf(sLo)}–${nf(sHi)} · kurs Rp ${nf(kurs)}</small></div>
+        <div><span>Perlu ditabung per bulan</span><b>${rpShort(Math.max(0, needLo - saved) / monthsLeft)} – ${rpShort(Math.max(0, needHi - saved) / monthsLeft)}</b><small>termasuk tiket, dikurangi dana terkumpul, ${monthsLeft} bulan lagi</small></div>
+        ${target ? `<div><span>Target dana di sheet</span><b>${rpShort(target)}</b><small>${target >= needHi ? 'sudah menutup perkiraan tertinggi' : target >= needLo ? 'di dalam rentang perkiraan' : 'di bawah perkiraan terendah'} (${rpShort(needLo)}–${rpShort(needHi)} termasuk tiket)</small></div>` : ''}
+      </section>
+      <div class="card list">${items.map(x => { const a1 = ccNum(x, lo), a2 = ccNum(x, hi); return `<div class="cc-brow"><div><strong>${esc(x.c[H['pos']])}</strong><span>${esc(x.c[H['keterangan']] || '')}</span>${x.c[H['catatan']] ? `<small>${esc(x.c[H['catatan']])}</small>` : ''}</div><b>${nf(a1)}${a2 !== a1 ? '–' + nf(a2) : ''} <i>CNY</i></b></div>`; }).join('')}</div>
+      ${(J.notes || []).map(n => `<p class="cc-note">${esc(n)}</p>`).join('')}`;
+  }
+  if (B) out += `<div class="block-head"><h2>${esc(B.title.replace(/^B\.\s*/, ''))}</h2></div>${B.facts.map(f => `<p class="muted small-note">${esc(f[0])}: <b>${esc(f[1])}</b>${f[2] ? ' · ' + esc(f[2]) : ''}</p>`).join('')}${ccTable(B)}`;
+  return out;
+}
+
+function ccEmergency() {
+  const L = ccSec('L'); if (!L) return ccMissing();
+  const H = {}; L.header.forEach(y => H[norm(y[1])] = y[0]);
+  const rows = L.rows.filter(x => x.c[H['layanan']] && Object.keys(x.c).length > 1 || x.c[H['nomor']]);
+  const notes = L.rows.filter(x => !rows.includes(x)).map(x => Object.values(x.c).join(' '));
+  return `<div class="block-head"><h2>Nomor darurat di China</h2></div><div class="cc-sos">${rows.map(x => {
+      const num = (x.c[H['nomor']] || '').trim();
+      return num ? `<a class="sos" href="tel:${esc(num.replace(/\s/g, ''))}"><b>${esc(num)}</b><span>${esc(x.c[H['layanan']])}</span></a>`
+        : `<div class="sos empty-num"><b>–</b><span>${esc(x.c[H['layanan']])}</span><small>${esc(x.c[H['catatan']] || 'Isi nomornya di sheet')}</small></div>`;
+    }).join('')}</div>${notes.concat(L.notes || []).map(n => `<p class="cc-note">${esc(n)}</p>`).join('')}`;
+}
+
+function ccOthers() {
+  const C = cc(), skip = new Set(['A', 'B', 'G', 'H', 'I', 'J', 'K', 'L']);
+  const secs = C.sections.filter(s => !skip.has(s.key) && !/^I2\./.test(s.title));
+  if (!secs.length) return empty('Tidak ada bagian lain', '');
+  return secs.map(sec => `<div class="block-head"><h2>${esc(sec.title.replace(/^[A-Z]\.\s*/, ''))}</h2></div>${sec.header ? ccTable(sec) : `<div class="card list cc-plain">${sec.rows.map(x => { const v = Object.values(x.c); return `<div>${v.map((t, i) => i === 0 ? `<strong>${linkify(t)}</strong>` : `<span>${linkify(t)}</span>`).join('')}</div>`; }).join('')}</div>`}`).join('');
+}
+
+async function ccSetStatus(r, next) {
+  const C = cc(); let sec = null, x = null;
+  C.sections.forEach(s => s.rows.forEach(y => { if (y.r === r) { sec = s; x = y; } }));
+  if (!sec) return;
+  const list = sec.allowed || ['Belum', 'Selesai'], cur = x.c[sec.statusCol] || list[0];
+  const val = next || list[(list.indexOf(cur) + 1) % list.length], prev = x.c[sec.statusCol], prevDate = x.c[sec.dateCol];
+  x.c[sec.statusCol] = val;
+  if (sec.dateCol >= 0) { if (val === ccLast(sec)) x.c[sec.dateCol] = fD(today()); else delete x.c[sec.dateCol]; }
+  render(); setBusy(true);
+  try { await api('setCc', { row: r, expect: x.c[sec.itemCol], status: val }); }
+  catch (e) { x.c[sec.statusCol] = prev; if (sec.dateCol >= 0) x.c[sec.dateCol] = prevDate; toast('Gagal menyimpan: ' + e.message, 'err'); if (e.code === 'STALE') refresh(true); }
+  finally { setBusy(false); render(); }
+}
+
 /* ---------- tampilan 2027: Tahun · Bulan · Wawasan ---------- */
 function v2027() {
   const tab = S.ytab || 'tahun';
-  const seg = `<div class="seg ytabs" role="tablist">${[['tahun', 'Tahun'], ['bulan', 'Bulan'], ['285', '285 Hari'], ['wawasan', 'Wawasan']].map(([k, l]) => `<button role="tab" class="${tab === k ? 'on' : ''}" aria-selected="${tab === k}" data-act="ytab" data-v="${k}">${l}</button>`).join('')}</div>`;
+  const seg = `<div class="seg ytabs" role="tablist">${[['tahun', 'Tahun'], ['bulan', 'Bulan'], ['285', '285 Hari'], ['cc', '长春'], ['wawasan', 'Wawasan']].map(([k, l]) => `<button role="tab" class="${tab === k ? 'on' : ''}" aria-selected="${tab === k}" data-act="ytab" data-v="${k}">${l}</button>`).join('')}</div>`;
   if (!S.data) return seg;
   if (tab === 'bulan') return seg + vBulan();
   if (tab === '285') return seg + v285();
+  if (tab === 'cc') return seg + vCc();
   if (tab === 'wawasan') return seg + planChartBlock() + `<div class="v-wawasan">${vWawasan()}</div>`;
   return seg + vTahun();
 }
@@ -1584,6 +1807,11 @@ document.addEventListener('click', ev => {
   else if (a === 'day') openDay(el.dataset.v);
   else if (a === 'timer-start') startTimer();
   else if (a === 'daily') toggleDaily(el.dataset.t, Number(el.dataset.n));
+  else if (a === 'gocc') { S.view = 'y27'; S.ytab = 'cc'; S.ccTab = el.dataset.v || S.ccTab; render(); window.scrollTo(0, 0); }
+  else if (a === 'cctab') { S.ccTab = el.dataset.v; render(); const b = $('.cc-tabs'); if (b) b.scrollIntoView({ block: 'nearest' }); }
+  else if (a === 'ccfilter') { S.ccFilter = el.dataset.v; render(); }
+  else if (a === 'ccst') ccSetStatus(Number(el.dataset.r));
+  else if (a === 'cctoggle') { const r = Number(el.dataset.r), C = cc(); let sec; C.sections.forEach(s => s.rows.forEach(y => { if (y.r === r) sec = s; })); if (sec) { const L = sec.allowed || ['Belum', 'Selesai'], x = sec.rows.find(y => y.r === r); ccSetStatus(r, ccDone(sec, x) ? L[0] : L[L.length - 1]); } }
   else if (a === 'go285') { S.view = 'y27'; S.ytab = '285'; if (el.dataset.f) S.dfilter = el.dataset.f; S.dScroll = true; render(); }
   else if (a === 'dtrack') { S.dtrack = el.dataset.v; render(); }
   else if (a === 'dfilter') { S.dfilter = el.dataset.v; render(); }
